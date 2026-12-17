@@ -11,7 +11,7 @@ own branch). The project branches are kept as they were; `main` now holds all of
 | [`recents-menu-guard/`](recents-menu-guard/) | Recents Menu Guard | Accessibility service that dismisses the app-icon menu in Recents (the route to screen pinning) | `recents-menu-guard.yml` | `rmg-ci-results` |
 | [`idle-kick/`](idle-kick/) | Idle Kick | Sends you home when a locked app sits in front with no real touch for the idle limit | `idle-kick.yml` | (workflow artifacts) |
 | [`no-uninstall-launcher/`](no-uninstall-launcher/) | Locked Launcher | Minimal home screen with no way to uninstall apps from it | `locked-launcher.yml` | (workflow artifacts) |
-| [`popup-closer/`](popup-closer/) | Pop-up Closer | Closes any app opened in a pop-up or floating window | `popup-closer.yml` | `ci-results` |
+| [`popup-closer/`](popup-closer/) | Pop-up Closer | Closes any app opened in a pop-up or floating window | `popup-closer.yml` | (workflow artifacts) |
 
 Note: Many of the aforementioned apps may be folded into settings-gate in the future. 
 

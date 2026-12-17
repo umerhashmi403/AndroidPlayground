@@ -10,6 +10,8 @@ Android app (accessibility service + plain device admin) that closes any app ope
 3. **Caption evidence:** dialogs look the same geometrically, so a candidate is only acted on if pop-up caption
    controls are found around its top edge: a `close_window`/`maximize_window` id, a caption/handle id, or a
    description like "YouTube app in Pop-up window" (`core/PopupDetector.analyze`).
+   Only SystemUI's notification shade / lock screen makes it wait. Other apps' full-screen overlays (app-lock
+   PIN screens, blockers' block screens) are reported as system windows too, but never stop it (fixed in 1.0.2).
 4. **Close:** click the X (accessibility click, then a real injected tap). If only the bar/handle is visible
    (One UI 3+ hides the buttons behind it), tap it first to reveal the X. If nothing works and the pop-up has
    input focus, press Back. It gives up after 5 s and retries 10 s later.
@@ -40,8 +42,9 @@ There is no anti-tamper.
 ./gradlew testDebugUnitTest assembleRelease   # needs Android SDK 36
 ```
 GitHub Actions (`.github/workflows/popup-closer.yml`) runs unit tests, then `ci/e2e.sh` on API 30/35/36
-emulators (freeform windows via `am start --windowingMode 5`), and force-pushes results to the
-`ci-results` branch. The debug build contains `DebugReceiver`, a CI-only hook; the release APK does not.
+emulators (freeform windows via `am start --windowingMode 5`). The per-API `results.txt`, screenshots and
+window dumps are workflow artifacts; the `publish` job prints the summary. The debug build contains
+`DebugReceiver` and `TestLockOverlay`, CI-only hooks; the release APK has neither.
 
 The signing key in `keystore/` is committed deliberately so every build installs as an update over the last
 (an active device admin can't be uninstalled until deactivated).

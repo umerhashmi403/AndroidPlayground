@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: popup-closer
@@ -88,22 +88,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: downloaded
-      - name: Push results to the ci-results branch
+      - name: Results summary (full results are in the workflow artifacts)
         run: |
           shopt -s nullglob
-          mkdir -p out
-          cp -r downloaded/* out/ 2>/dev/null || true
           {
             echo "run ${{ github.run_number }} for ${{ github.sha }}"
             echo "build=${{ needs.build.result }} emulator=${{ needs.emulator.result }}"
-            for f in out/results-api-*/api-*/results.txt; do echo "== $f"; cat "$f"; done
-          } > out/SUMMARY.txt
-          cat out/SUMMARY.txt
-          cd out
-          git init -q
-          git checkout -q -b ci-results
-          git config user.name "popup-closer CI"
-          git config user.email "ci@users.noreply.github.com"
-          git add -A
-          git commit -q -m "CI results run ${{ github.run_number }} (${{ github.sha }})"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-results
+            for f in downloaded/results-api-*/api-*/results.txt; do echo "== $f"; cat "$f"; done
+          } | tee SUMMARY.txt
+          cat SUMMARY.txt >> "$GITHUB_STEP_SUMMARY"
