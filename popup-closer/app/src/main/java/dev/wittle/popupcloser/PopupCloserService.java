@@ -37,6 +37,9 @@ import dev.wittle.popupcloser.core.WinSnap;
  */
 public class PopupCloserService extends AccessibilityService {
     static volatile PopupCloserService instance;
+    /** Wall-clock time of the last window check, and pop-ups closed since the service started (for the app UI). */
+    static volatile long lastScanWall;
+    static volatile int closedCount;
 
     /** Give up on one window after this long, then leave it alone for {@link #RETRY_COOLDOWN_MS}. */
     static final long MAX_EPISODE_MS = 5000;
@@ -135,6 +138,7 @@ public class PopupCloserService extends AccessibilityService {
         Snapshotter snap = new Snapshotter(wins);
         List<WinSnap> all = snap.windows;
         long now = SystemClock.uptimeMillis();
+        lastScanWall = System.currentTimeMillis();
 
         List<WinSnap> floating = PopupDetector.floatingWindows(all, screen);
 
@@ -146,6 +150,7 @@ public class PopupCloserService extends AccessibilityService {
             if (present.contains(e.getKey())) continue;
             WinState st = e.getValue();
             if (st.inProgress()) {
+                closedCount++;
                 DiagLog.log(this, "RESULT closed pop-up " + st.pkg + " in " + (now - st.episodeStart) + " ms (last step: "
                         + st.lastStep + ")");
             } else {
@@ -161,12 +166,20 @@ public class PopupCloserService extends AccessibilityService {
 
         WinSnap busy = PopupDetector.busyWindow(all, screen);
         if (busy != null) {
-            // Notification shade / lock screen / similar on top: wait.
+            // Notification shade / lock screen on top: wait.
             if (blocker.isShown()) blocker.hide();
-            for (WinState st : states.values()) {
-                if (st.inProgress() && !st.lastStep.startsWith("waiting: screen busy")) {
+            for (WinSnap f : floating) {
+                WinState st = states.get(f.id);
+                if (st == null) {
+                    st = new WinState();
+                    st.pkg = f.pkg;
+                    st.firstSeen = now;
+                    states.put(f.id, st);
+                }
+                if (!st.lastStep.startsWith("waiting: screen busy")) {
                     st.lastStep = "waiting: screen busy";
-                    DiagLog.log(this, "  waiting: screen busy because of " + busy);
+                    DiagLog.log(this, "WAITING to check pop-up " + f.pkg + " " + f.bounds + ": screen busy because of "
+                            + busy);
                 }
             }
             scheduleScan(800);

@@ -270,6 +270,25 @@ public class PopupDetectorTest {
         assertFalse(a.actionable());
     }
 
+    @Test public void thirdPartyFullScreenOverlayDoesNotMakeScreenBusy() {
+        // e.g. an app lock's PIN screen drawn as an overlay, with Settings opened in a pop-up over it
+        WinSnap lock = WinSnap.of(5, WinSnap.TYPE_SYSTEM, "com.domobile.applockwatcher", new Box(0, 0, 1080, 2400));
+        WinSnap p = popup(2, "com.android.settings");
+        WinSnap cap = WinSnap.app(3, "com.android.systemui", new Box(65, 600, 1015, 710));
+        cap.add(NodeSnap.of("com.android.systemui:id/close_window", "Close Settings", "", new Box(900, 610, 1010, 700), true));
+        List<WinSnap> all = list(fullscreen(1, "com.a"), p, cap, lock);
+        assertFalse(PopupDetector.screenBusy(all, phone()));
+        assertEquals(1, PopupDetector.floatingWindows(all, phone()).size());
+        PopupDetector.Analysis a = PopupDetector.analyze(p, all, phone());
+        assertTrue(a.actionable());
+        assertEquals("com.android.systemui:id/close_window", a.close.node.viewId);
+    }
+
+    @Test public void keyguardMakesScreenBusy() {
+        WinSnap keyguard = WinSnap.of(4, WinSnap.TYPE_SYSTEM, "android", new Box(0, 0, 1080, 2400));
+        assertTrue(PopupDetector.screenBusy(list(fullscreen(1, "com.a"), keyguard), phone()));
+    }
+
     @Test public void notificationShadeMakesScreenBusy() {
         WinSnap shade = WinSnap.of(3, WinSnap.TYPE_SYSTEM, "com.android.systemui", new Box(0, 0, 1080, 2400));
         assertTrue(PopupDetector.screenBusy(list(fullscreen(1, "com.a"), shade), phone()));

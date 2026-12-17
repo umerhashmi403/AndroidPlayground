@@ -128,10 +128,16 @@ public final class PopupDetector {
         return busyWindow(all, s) != null;
     }
 
-    /** The large system window making the screen busy, or null. */
+    /**
+     * The large system window making the screen busy, or null. Only windows of SystemUI (notification shade,
+     * lock screen) and the system server count. Other apps' overlays are reported as system windows too (an app
+     * lock's PIN screen, a blocker's block screen), but they must never stop a pop-up from being closed: they are
+     * exactly what a pop-up is opened over to get around them.
+     */
     public static WinSnap busyWindow(List<WinSnap> all, Screen s) {
         for (WinSnap w : all) {
-            if (w.type == WinSnap.TYPE_SYSTEM && w.bounds.area() >= s.area() / 2) return w;
+            if (w.type != WinSnap.TYPE_SYSTEM || w.bounds.area() < s.area() / 2) continue;
+            if (w.pkg.equals("com.android.systemui") || w.pkg.equals("android")) return w;
         }
         return null;
     }
