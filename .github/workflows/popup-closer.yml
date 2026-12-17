@@ -32,6 +32,15 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" | tail -2
+      - name: Signing key (from the POPUPCLOSER_KEYSTORE_B64 secret, if set)
+        env:
+          KEYSTORE_B64: ${{ secrets.POPUPCLOSER_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p keystore && printf '%s' "$KEYSTORE_B64" | base64 -d > keystore/popupcloser.jks
+          else
+            echo "No POPUPCLOSER_KEYSTORE_B64 secret: the APKs are signed with the SDK's debug key"
+          fi
       - name: Unit tests and APKs
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
       - uses: actions/upload-artifact@v4

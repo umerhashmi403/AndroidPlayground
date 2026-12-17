@@ -1,0 +1,7 @@
+# Signing keys never go in this public repo (each app's README says where its key lives).
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pk8
+keystore.properties
