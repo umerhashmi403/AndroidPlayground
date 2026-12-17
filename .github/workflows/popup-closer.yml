@@ -2,7 +2,7 @@ name: popup-closer
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'popup-closer-*']
     paths:
       - 'popup-closer/**'
       - '.github/workflows/popup-closer.yml'

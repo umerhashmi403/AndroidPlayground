@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug build only: hooks the CI emulator tests drive with `adb shell am broadcast`. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- For TestLockOverlay, which imitates another app's full-screen lock screen. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <application>
         <receiver
             android:name=".DebugReceiver"
