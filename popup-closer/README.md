@@ -46,5 +46,8 @@ emulators (freeform windows via `am start --windowingMode 5`). The per-API `resu
 window dumps are workflow artifacts; the `publish` job prints the summary. The debug build contains
 `DebugReceiver` and `TestLockOverlay`, CI-only hooks; the release APK has neither.
 
-The signing key in `keystore/` is committed deliberately so every build installs as an update over the last
-(an active device admin can't be uninstalled until deactivated).
+Every build that goes on the phone must be signed with the same key, so it installs as an update over the
+last (an active device admin can't be uninstalled until deactivated). The key isn't in git: put it at
+`keystore/popupcloser.jks` (git-ignored) for a local build. CI writes it there from the
+`POPUPCLOSER_KEYSTORE_B64` repository secret (the key file, base64-encoded) when that's set; without it, CI
+builds are signed with the SDK's debug key and won't install over the phone's copy.
