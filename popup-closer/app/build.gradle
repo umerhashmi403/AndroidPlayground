@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+// Every update must be signed with the same key as the copy on the phone (an active device admin
+// can't be uninstalled until it's deactivated, so a reinstall isn't an easy way out). The key isn't
+// in git: put it at keystore/popupcloser.jks (git-ignored), or CI writes it there from the
+// POPUPCLOSER_KEYSTORE_B64 secret. Without it, builds are signed with the SDK's debug key, which
+// won't install over a copy signed with the real key.
+def sharedKeystore = rootProject.file('keystore/popupcloser.jks')
+
 android {
     namespace 'dev.wittle.popupcloser'
     compileSdk 36
@@ -14,26 +21,24 @@ android {
         versionName '1.0.2'
     }
 
-    // One fixed key (committed on purpose) so every build -- local or CI --
-    // can be installed as an update over the previous one. This matters because
-    // an app that is an active device admin cannot be uninstalled until the
-    // admin is deactivated.
     signingConfigs {
-        shared {
-            storeFile rootProject.file('keystore/popupcloser.jks')
-            storePassword 'popupcloser'
-            keyAlias 'popupcloser'
-            keyPassword 'popupcloser'
+        if (sharedKeystore.exists()) {
+            shared {
+                storeFile sharedKeystore
+                storePassword 'popupcloser'
+                keyAlias 'popupcloser'
+                keyPassword 'popupcloser'
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.shared
+            if (sharedKeystore.exists()) signingConfig signingConfigs.shared
         }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.shared
+            signingConfig sharedKeystore.exists() ? signingConfigs.shared : signingConfigs.debug
         }
     }
 
