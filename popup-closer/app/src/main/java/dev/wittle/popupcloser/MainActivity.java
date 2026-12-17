@@ -138,8 +138,13 @@ public class MainActivity extends Activity {
         DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
         boolean admin = dpm.isAdminActive(AdminReceiver.component(this));
         boolean filter = Build.VERSION.SDK_INT >= TouchBlocker.FILTER_MIN_SDK;
+        long last = PopupCloserService.lastScanWall;
+        String lastCheck = PopupCloserService.instance == null ? "service not running"
+                : last == 0 ? "not yet" : ((System.currentTimeMillis() - last) / 1000) + " s ago";
         status.setText("Accessibility service : " + (a11y ? "ON" : "OFF")
                 + (a11y && PopupCloserService.instance == null ? " (not connected yet)" : "") + "\n"
+                + "Last window check     : " + lastCheck + "\n"
+                + "Pop-ups closed        : " + PopupCloserService.closedCount + " (since service start)\n"
                 + "Device admin          : " + (admin ? "ACTIVE" : "inactive") + "\n"
                 + "Touch blocking        : overlay" + (filter ? " + touchscreen filter" : "") + "\n"
                 + "Android               : " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + "), "

@@ -163,6 +163,19 @@ LB_BEFORE=$FAILS
 close_test close-test-window-launchbounds "$PKG" -n "$PKG/.MainActivity" --ez test_popup true
 if [ "$FAILS" -gt "$LB_BEFORE" ]; then FAILS=$LB_BEFORE; echo "close-test-window-launchbounds | INFO | (not a core test: launch bounds did not open a pop-up here)" >> "$RES"; fi
 
+# A pop-up opened while another app's full-screen lock/PIN overlay is showing (AppLock, StayFocused...).
+# Accessibility reports such overlays as system windows; they must not stop the closer.
+sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW allow > /dev/null
+dbg --es cmd lockoverlay --ez on true
+sleep 1
+if applog | grep -q "TESTLOCK added"; then
+  close_test close-settings-under-lock-overlay com.android.settings --windowingMode 5 -n com.android.settings/.Settings
+else
+  result close-settings-under-lock-overlay FAIL "test overlay could not be added: $(applog | grep TESTLOCK | tail -1)"
+fi
+dbg --es cmd lockoverlay --ez on false
+sleep 1
+
 # ------------------------------------------------------------------ dialog must be left alone
 sh_ input keyevent KEYCODE_HOME > /dev/null
 sleep 1
