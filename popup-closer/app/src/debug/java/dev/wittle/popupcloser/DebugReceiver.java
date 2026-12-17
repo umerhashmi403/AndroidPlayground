@@ -13,6 +13,7 @@ import android.util.Log;
  *   am broadcast -n dev.wittle.popupcloser/.DebugReceiver --es cmd hold --el ms 6000 --ez overlay true --ez filter false
  *   am broadcast -n dev.wittle.popupcloser/.DebugReceiver --es cmd reset   # default blocker layers
  *   am broadcast -n dev.wittle.popupcloser/.DebugReceiver --es cmd selftap --ei x 500 --ei y 900
+ *   am broadcast -n dev.wittle.popupcloser/.DebugReceiver --es cmd lockoverlay --ez on true
  *   am broadcast -n dev.wittle.popupcloser/.DebugReceiver --es cmd dump --es name foo
  * </pre>
  */
@@ -20,6 +21,11 @@ public class DebugReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         String cmd = intent.getStringExtra("cmd");
+        if ("lockoverlay".equals(cmd)) { // works without the service
+            TestLockOverlay.set(context, intent.getBooleanExtra("on", true));
+            setResultCode(0);
+            return;
+        }
         PopupCloserService s = PopupCloserService.instance;
         if (s == null) {
             Log.w(DiagLog.TAG, "DEBUG " + cmd + ": service not connected");
