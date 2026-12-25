@@ -121,7 +121,8 @@ unlock_apps_wait() {
 }
 installed() { sh_ pm path "$1" | grep -q package:; }
 open_app() { sh_ input keyevent KEYCODE_WAKEUP > /dev/null; sh_ am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 1.5; }
-enter_password() { open_app; type_secret password "$1" || return 1; hide_ime; tap_node id "$PKG:id/$2"; }
+enter_password() { # the button may sit below the fold (2.12 added one above Admin options)
+  open_app; type_secret password "$1" || return 1; hide_ime; tap_node id "$PKG:id/$2" || tap_scroll id "$PKG:id/$2"; }
 uptime_s() { sh_ cut -d. -f1 /proc/uptime; }
 REBOOTED=0; ENGAGED=""
 wait_restart() { # since-uptime -> sets REBOOTED, ENGAGED
