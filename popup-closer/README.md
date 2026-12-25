@@ -30,17 +30,19 @@ There is no anti-tamper.
    App info → ⋮ → **Allow restricted settings**, then turn it on.
 3. **Activate device admin**.
 4. **Open a test pop-up** (Samsung opens it as a pop-up): it should close by itself. If not, use **Record screen in 5 s** while a pop-up is
-   open, then **Share diagnostics**.
+   open, then **Share diagnostics**. The report leaves out apps' on-screen text; **Clear log** deletes what's stored.
 
 ## Verified
 - Samsung Galaxy S24 FE (SM-S721U1), One UI 8 / Android 16: pop-up bar is a separate SystemUI window with
   `com.android.systemui:id/close_window` ("Close <app>"); test pop-up, Settings and the app itself closed in
   190–350 ms.
 - Same phone on Android 17: the title bar has the same ids but is now a window of type 7
-  (`TYPE_WINDOW_CONTROL`), which 1.0.2 ignored, so it closed nothing. 1.0.3 handles it.
+  (`TYPE_WINDOW_CONTROL`), which 1.0.2 ignored, so it closed nothing. 1.0.3 handles it: unit tests use the
+  phone's own window layout, and the API 37 emulator reports its title bars the same way.
 - Emulators API 30/35/36/37 (CI). Touch-blocking measurements with real touchscreen input: the overlay blocks taps
   and drags on the pop-up and the 3-button Back key but not gesture-nav Back; the Android 15+ touchscreen claim
-  blocks all of them; the app's own taps get through on both.
+  blocks all of them; the app's own taps get through on both. On API 37 only the app's own taps are confirmed:
+  the test's simulated touches don't reach the screen there.
 
 ## Build / test
 ```
