@@ -76,6 +76,13 @@ if [ "$SDK" = 35 ]; then
   sh_ setprop persist.wm.debug.desktop_mode true > /dev/null
   sh_ setprop persist.wm.debug.desktop_mode_enforce_device_restrictions false > /dev/null
 fi
+# Without desktop windowing, Android 17 emulators open freeform windows with no title bar, so there is no X to
+# press. Its switches differ from 15's (DesktopExperienceFlags).
+if [ "$SDK" -ge 37 ]; then
+  sh_ setprop persist.wm.debug.desktop_mode_enforce_device_restrictions false > /dev/null
+  sh_ setprop persist.wm.debug.desktop_experience_devopts 1 > /dev/null
+  sh_ settings put global override_desktop_mode_features 1 > /dev/null
+fi
 say "rebooting so freeform support takes effect"
 adb reboot
 wait_boot
