@@ -1075,6 +1075,11 @@ MP_PKG="$(sh_ cmd package resolve-content-provider media 2> /dev/null | tr -d '\
   echo "--- $PP"; sh_ dumpsys package "$PP" 2> /dev/null | tr -d '\r' | grep -iE 'versionName|codePath|apex|flags=|Provider|Service|mbedded' | head -60
 } > "$OUT/picker-probe.txt" 2>&1
 result picker-handler INFO "photo picker (PICK_IMAGES): $R_PICK; GET_CONTENT image/*: $R_GET; OPEN_DOCUMENT image/*: $R_OPEN; PICK from media: $R_PICKM; media storage provider in: $(echo "$MP_PKG" | cut -c1-120)"
+# The diagnostics report saved in E10 names the same picker (2.12.1), so a phone's report shows it too.
+RPL="$(grep -m1 'photo picker (PICK_IMAGES)' "$OUT/diagnostics-lookups.txt" 2> /dev/null)"
+if [ -n "$PP" ] && echo "$RPL" | grep -qF "$PP"; then result diag-pickers PASS "the report names the photo picker: $(echo "$RPL" | sed 's/^ *//')"
+elif [ -f "$OUT/diagnostics-lookups.txt" ]; then result diag-pickers FAIL "report line: ${RPL:-missing}; Android says $R_PICK"
+else result diag-pickers INFO "no report saved in E10"; fi
 PK_APP=app.sgtest.browser   # SG limit C is out of time (paused) by now
 if installed "$PK_APP" && [ -n "$PP" ]; then
   # The shell may pause apps only while app installs are unlocked (the rules forbid it otherwise;

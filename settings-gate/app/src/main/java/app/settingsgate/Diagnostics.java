@@ -557,6 +557,26 @@ final class Diagnostics {
             line(sb, "new apps hidden until installs unlock", String.join(", ", Installs.held(c)));
         });
 
+        section(sb, "Pickers (which app answers when an app asks for a photo)");
+        safe(sb, () -> {
+            PackageManager pm = c.getPackageManager();
+            Intent[] asks = {
+                    new Intent("android.provider.action.PICK_IMAGES"),
+                    new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),
+                    new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)};
+            String[] names = {"photo picker (PICK_IMAGES)", "GET_CONTENT image/*", "OPEN_DOCUMENT image/*"};
+            for (int i = 0; i < asks.length; i++) {
+                android.content.pm.ResolveInfo ri = pm.resolveActivity(asks[i], PackageManager.MATCH_DEFAULT_ONLY);
+                line(sb, names[i], ri == null || ri.activityInfo == null ? "(none)"
+                        : ri.activityInfo.packageName + "/" + ri.activityInfo.name);
+            }
+            for (String p : new String[] {"com.google.android.photopicker", "com.android.photopicker",
+                    "com.google.android.providers.media.module", "com.android.providers.media.module",
+                    "com.google.android.documentsui", "com.android.documentsui"}) {
+                if (Gate.isInstalled(c, p)) line(sb, "installed", p);
+            }
+        });
+
         section(sb, "Site filter lookups (Diagnostics mode only, oldest first)");
         safe(sb, () -> {
             line(sb, "apps found / not found", SiteVpn.attributed.get() + " / " + SiteVpn.unattributed.get());
