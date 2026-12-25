@@ -474,7 +474,7 @@ runs `ci/e2e.sh` on Android 15, 16 and 17 emulators. `testapp/` builds two stand
 accessibility service and a device admin, and a "sideload" APK, plus three plain apps (SG limit A, B
 and C) to put daily limits on and a stand-in browser for the blocked-sites checks. The tests drive the screen the way a user would.
 
-Results for 2.12.1 (December 25, 2026), from the last full run on Android 15, 16 and 17. The run did
+Results for 2.13.0 (December 25, 2026), from the last full run on Android 15, 16 and 17. The run did
 the main suite twice per version, plus the extended, upgrade and adb cut-off tests.
 
 **Main suite (87 checks):**
@@ -491,7 +491,7 @@ the main suite twice per version, plus the extended, upgrade and adb cut-off tes
   - Both install rules switched off in Admin options allowed an APK to install with everything else locked.
   - Battery exemption removed while locked: lockdown. The blocker's own *Remove permissions if unused* switched on: no lockdown, since Android keeps it off for every app on a device-owner phone.
 
-**Upgrade from 2.5 to 2.12.1, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
+**Upgrade from 2.5 to 2.13.0, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
 the installing rule lifted for updates afterwards, with sideloading still blocked.
 
 **adb cut-off on 17:** setting the password cut adb off.
@@ -519,6 +519,16 @@ the installing rule lifted for updates afterwards, with sideloading still blocke
 | Granted past the policy | adb's shell can still grant it (a set-up phone has adb off); Settings Gate denied it again 7 s later. |
 | No undo without the password | The ticked box was greyed out. |
 | Give access back with the password | The policy was cleared and allowing the permission worked again. |
+
+**Photo picker paused while an app is open (2.13, all passed on 15, 16 and 17):**
+
+| Check | Result |
+|---|---|
+| Paused while the app is open | With the test's stand-in app ticked and in front, the photo picker's package was paused, and the app asking for a photo got Android's "blocked by your admin" screen. |
+| Released when it leaves | With the home screen in front the picker was released, and another app opened it. |
+| No undo without the password | The ticked box was greyed out. |
+| Files picker option | With it on, asking for a document from the ticked app was blocked too. |
+| Undo with the password | Both unticked; the app opened the photo picker again. |
 
 **Diagnostics additions (2.12.1, all passed on 15, 16 and 17):** with a site blocked and
 Diagnostics mode on, the report listed `com.android.shell  www.example.com  blocked` for a lookup
