@@ -1493,7 +1493,7 @@ final class Gate {
      */
     static Set<String> heldByOthers(Context c, String key) {
         Set<String> out = new LinkedHashSet<>();
-        for (String k : new String[] {K_SUSPENDED, K_LOCKDOWN_SUSPENDED, Limits.K_SUSPENDED, Sites.K_SUSPENDED, Media.K_SUSPENDED}) {
+        for (String k : new String[] {K_SUSPENDED, K_LOCKDOWN_SUSPENDED, Limits.K_SUSPENDED, Sites.K_SUSPENDED, Media.K_SUSPENDED, Pickers.K_SUSPENDED}) {
             if (!k.equals(key)) out.addAll(getSet(c, k));
         }
         return out;
