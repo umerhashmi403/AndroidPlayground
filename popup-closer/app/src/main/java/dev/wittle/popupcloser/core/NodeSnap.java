@@ -54,12 +54,23 @@ public final class NodeSnap {
         return i >= 0 ? viewId.substring(0, i) : "";
     }
 
-    @Override public String toString() {
+    @Override public String toString() { return describe(true); }
+
+    /** Like toString, but text and descriptions are reduced to their length unless they are window controls. */
+    public String describeWithoutContent() {
+        return describe(Labels.looksLikeClose(this) || Labels.isCaptionDesc(desc) || Labels.isCaptionControlId(this));
+    }
+
+    private String describe(boolean content) {
         StringBuilder sb = new StringBuilder();
         sb.append(className.isEmpty() ? "?" : className.substring(className.lastIndexOf('.') + 1));
         if (!viewId.isEmpty()) sb.append(" id=").append(viewId);
-        if (!desc.isEmpty()) sb.append(" desc=\"").append(desc).append('"');
-        if (!text.isEmpty()) sb.append(" text=\"").append(text.length() > 60 ? text.substring(0, 60) + "…" : text).append('"');
+        if (!content) {
+            if (!desc.isEmpty()) sb.append(" desc=(").append(desc.length()).append(" chars)");
+            if (!text.isEmpty()) sb.append(" text=(").append(text.length()).append(" chars)");
+        }
+        if (content && !desc.isEmpty()) sb.append(" desc=\"").append(desc).append('"');
+        if (content && !text.isEmpty()) sb.append(" text=\"").append(text.length() > 60 ? text.substring(0, 60) + "…" : text).append('"');
         if (clickable) sb.append(" CLICKABLE");
         if (!visible) sb.append(" invisible");
         sb.append(' ').append(bounds);

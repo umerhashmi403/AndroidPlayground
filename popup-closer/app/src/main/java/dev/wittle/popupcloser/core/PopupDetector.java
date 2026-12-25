@@ -52,6 +52,8 @@ public final class PopupDetector {
         public Target handle;
         public boolean strongEvidence;
         public boolean weakEvidence;
+        /** The system's own close button was found in a system-drawn title bar. */
+        public boolean systemClose;
         /** A small system window sitting on the top edge of this window, like a pop-up bar (labels unknown). */
         public WinSnap captionWindow;
         public boolean excludedPackage;
@@ -60,6 +62,9 @@ public final class PopupDetector {
 
         /** True when it is safe to try closing this window. */
         public boolean actionable() {
+            // Size says "not a pop-up", so accept nothing less than the title bar's own X (split-screen tiles can
+            // have a bar too, but without one).
+            if (win != null && win.byCaption) return systemClose;
             return strongEvidence || ((weakEvidence || captionWindow != null) && !excludedPackage && !sameAppDialog);
         }
 
@@ -87,11 +92,43 @@ public final class PopupDetector {
         }
         List<WinSnap> out = new ArrayList<>();
         for (WinSnap w : apps) {
-            if (isFloating(w, apps, dividers, s)) out.add(w);
+            w.byCaption = false;
+            if (isFloating(w, apps, dividers, s)) {
+                out.add(w);
+            } else if (!w.pip && !isSystemUiPackage(w.pkg) && titleBarOf(w, all, s) != null) {
+                w.byCaption = true; // e.g. a pop-up resized until it fills the screen's width or height
+                out.add(w);
+            }
         }
         // Top-most first.
         out.sort((a, b) -> Integer.compare(b.layer, a.layer));
         return out;
+    }
+
+    static boolean isSystemUiPackage(String pkg) {
+        return pkg.equals("android") || pkg.equals("com.android.systemui");
+    }
+
+    /**
+     * Windows that may hold pop-up controls: window-control windows, or ones drawn by SystemUI / the system server.
+     * Other apps' overlays are system windows too (e.g. a usage tracker's floating bubble) and must never be tapped.
+     * The status bar is SystemUI's as well, but is never a pop-up's bar.
+     */
+    static boolean mayHoldCaption(WinSnap o, Screen s) {
+        if (o.type == WinSnap.TYPE_WINDOW_CONTROL) return true;
+        if (o.type != WinSnap.TYPE_SYSTEM && o.type != WinSnap.TYPE_APPLICATION) return false;
+        if (!isSystemUiPackage(o.pkg)) return false;
+        return !(o.bounds.t <= 0 && o.bounds.w() >= s.w);
+    }
+
+    /** The window-control window lying along the top edge of {@code w}, at the same width, or null. */
+    static WinSnap titleBarOf(WinSnap w, List<WinSnap> all, Screen s) {
+        for (WinSnap o : all) {
+            if (o.type != WinSnap.TYPE_WINDOW_CONTROL || o.bounds.isEmpty() || o.bounds.h() > s.dp(96)) continue;
+            if (Math.abs(o.bounds.l - w.bounds.l) <= s.dp(8) && Math.abs(o.bounds.r - w.bounds.r) <= s.dp(8)
+                    && o.bounds.b >= w.bounds.t - s.dp(8) && o.bounds.t <= w.bounds.t + s.dp(8)) return o;
+        }
+        return null;
     }
 
     static boolean isFloating(WinSnap w, List<WinSnap> apps, List<WinSnap> dividers, Screen s) {
@@ -157,15 +194,11 @@ public final class PopupDetector {
     /** Non-application windows whose nodes may hold this pop-up's caption controls. */
     public static boolean shouldInspectForCaption(WinSnap other, WinSnap floating, Screen s) {
         if (other.id == floating.id) return true;
-        if (other.type == WinSnap.TYPE_ACCESSIBILITY_OVERLAY || other.type == WinSnap.TYPE_INPUT_METHOD
-                || other.type == WinSnap.TYPE_MAGNIFICATION_OVERLAY) return false;
+        if (!mayHoldCaption(other, s)) return false;
         if (other.bounds.area() >= s.area() / 2) return false;
         // System-server dialogs ("X isn't responding": Close app / Wait) are never caption bars.
         if (other.pkg.equals("android") && other.bounds.h() > s.dp(160)) return false;
-        boolean systemish = other.type == WinSnap.TYPE_SYSTEM
-                || (other.type == WinSnap.TYPE_APPLICATION && (other.pkg.equals("android")
-                || other.pkg.equals("com.android.systemui")));
-        return systemish && other.bounds.intersects(wideCaptionBand(floating, s));
+        return other.bounds.intersects(wideCaptionBand(floating, s));
     }
 
     public static Analysis analyze(WinSnap f, List<WinSnap> all, Screen s) {
@@ -174,7 +207,8 @@ public final class PopupDetector {
         a.excludedPackage = DIALOG_HOST_PACKAGES.contains(f.pkg);
         for (WinSnap o : all) {
             if (o.id == f.id || o.type != WinSnap.TYPE_APPLICATION || o.pip) continue;
-            if (o.pkg.equals(f.pkg) && o.bounds.area() > f.bounds.area()
+            // A blank package means the app behind didn't expose its content, so it may well be the same app.
+            if ((o.pkg.isEmpty() || o.pkg.equals(f.pkg)) && o.bounds.area() > f.bounds.area()
                     && o.bounds.contains(f.bounds.cx(), f.bounds.cy())) {
                 a.sameAppDialog = true;
             }
@@ -217,6 +251,7 @@ public final class PopupDetector {
                     if (Labels.isCloseLabel(n.text)) score += 3;
                     if (!own) score += 2;
                     if (act != null) score += 5;
+                    if (Labels.isSystemCloseId(n) && !own) a.systemClose = true;
                     if (Labels.isSystemCloseId(n) || !own) {
                         a.strongEvidence = true; a.evidence.add("system-close " + n.viewId + " in win#" + w.id);
                     } else {
@@ -271,20 +306,16 @@ public final class PopupDetector {
     }
 
     /**
-     * A system-owned window no wider than this window, at most ~96dp tall, sitting on its top edge. That is how a
-     * pop-up bar drawn by SystemUI looks, even when its controls carry no recognisable label.
+     * A system-drawn window as wide as this window, at most ~96dp tall, sitting on its top edge. That is how a
+     * pop-up bar looks, even when its controls carry no recognisable label.
      */
     public static WinSnap captionWindow(WinSnap f, List<WinSnap> all, Screen s) {
         WinSnap best = null;
         for (WinSnap o : all) {
-            if (o.id == f.id || o.bounds.isEmpty()) continue;
-            boolean systemish = o.type == WinSnap.TYPE_SYSTEM
-                    || (o.type == WinSnap.TYPE_APPLICATION && (o.pkg.equals("android")
-                    || o.pkg.equals("com.android.systemui")));
-            if (!systemish) continue;
+            if (o.id == f.id || o.bounds.isEmpty() || !mayHoldCaption(o, s)) continue;
             Box b = o.bounds, fb = f.bounds;
             if (b.h() > s.dp(96) || b.w() < s.dp(24)) continue;
-            if (b.l < fb.l - s.dp(16) || b.r > fb.r + s.dp(16)) continue;
+            if (Math.abs(b.l - fb.l) > s.dp(8) || Math.abs(b.r - fb.r) > s.dp(8)) continue;
             if (b.b < fb.t - s.dp(48) || b.t > fb.t + s.dp(48)) continue;
             if (best == null || b.w() > best.bounds.w()) best = o;
         }

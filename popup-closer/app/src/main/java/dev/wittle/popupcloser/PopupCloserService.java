@@ -197,23 +197,27 @@ public class PopupCloserService extends AccessibilityService {
                 states.put(f.id, st);
             }
             // Re-analysing a window we already judged not actionable is wasted work unless it moved or time passed.
-            if (!st.lastActionable && st.lastBounds.equals(f.bounds.toString()) && now - st.lastAnalyzedAt < 1500
+            // (A title bar that showed up after the window did also counts as a change.)
+            WinSnap bar = PopupDetector.captionWindow(f, all, screen);
+            String look = f.bounds + (bar == null ? "" : " bar#" + bar.id);
+            if (!st.lastActionable && st.lastBounds.equals(look) && now - st.lastAnalyzedAt < 1500
                     && !st.inProgress()) {
                 anyPending = true;
                 continue;
             }
-            snap.loadNodes(f);
+            if (!f.byCaption) snap.loadNodes(f); // otherwise only the title bar matters
             for (WinSnap o : all) {
                 if (o.id != f.id && PopupDetector.shouldInspectForCaption(o, f, screen)) snap.loadNodes(o);
             }
             PopupDetector.Analysis a = PopupDetector.analyze(f, all, screen);
             boolean firstLook = st.lastAnalyzedAt == 0;
             st.lastAnalyzedAt = now;
-            st.lastBounds = f.bounds.toString();
+            st.lastBounds = look;
             st.lastActionable = a.actionable();
 
             if (firstLook) {
                 DiagLog.log(this, "FLOATING " + f.pkg + " bounds=" + f.bounds + " focused=" + f.focused
+                        + (f.byCaption ? " (found by its title bar)" : "")
                         + " actionable=" + a.actionable() + " close=" + (a.close != null) + " handle=" + (a.handle != null)
                         + " evidence=" + a.evidence);
                 DiagLog.dump(this, "last-seen", screen + "\n" + a + "\n\n" + snap.describe());
@@ -247,7 +251,7 @@ public class PopupCloserService extends AccessibilityService {
         if (now < st.cooldownUntil) return false;
         if (!st.inProgress()) {
             st.episodeStart = now;
-            DiagLog.log(this, "CLOSING " + f.pkg);
+            DiagLog.log(this, "CLOSING " + f.pkg + " " + f.bounds + (f.byCaption ? " (found by its title bar)" : ""));
         }
         if (now - st.episodeStart > MAX_EPISODE_MS) {
             DiagLog.log(this, "RESULT failed to close " + f.pkg + " after " + MAX_EPISODE_MS + " ms; retry in "
