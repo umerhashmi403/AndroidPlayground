@@ -988,12 +988,17 @@ else
   dump > /dev/null; cp "$DUMP" "$OUT/media-user.xml"; shot media-user
   home
   L1=""; for _ in $(seq 1 10); do L1="$(perm_line "$LIMC" "$MP")"; echo "$L1" | grep -q "granted=false" && break; sleep 1; done
-  G1="$(sh_ pm grant "$LIMC" "android.permission.$MP" 2>&1 | head -1 | cut -c1-120)"; sleep 1
-  L2="$(perm_line "$LIMC" "$MP")"
   if ! echo "$L0" | grep -q "granted=true"; then result media-block INFO "couldn't grant the permission first ($L0)"
-  elif echo "$L1" | grep -q "granted=false" && echo "$L1" | grep -q POLICY_FIXED && echo "$L2" | grep -q "granted=false"; then
-    result media-block PASS "without the password: SG limit C's photo permission went from allowed to denied by policy ($L1); adb couldn't grant it (${G1:-no output})"
-  else result media-block FAIL "after blocking: $L1; after pm grant: $L2 (${G1:-no output})"; fi
+  elif echo "$L1" | grep -q "granted=false" && echo "$L1" | grep -q POLICY_FIXED; then
+    result media-block PASS "without the password: SG limit C's photo permission went from allowed to denied by policy ($L1)"
+  else result media-block FAIL "after blocking: $L1"; fi
+  # adb's shell can grant past the policy (USB debugging is off on a set-up phone): Settings Gate
+  # denies it again on its next look.
+  sh_ pm grant "$LIMC" "android.permission.$MP" > /dev/null 2>&1
+  T0=$(date +%s); L2=""; RD=""
+  for _ in $(seq 1 30); do sleep 1; L2="$(perm_line "$LIMC" "$MP")"; echo "$L2" | grep -q "granted=false" && { RD=$(( $(date +%s) - T0 )); break; }; done
+  if [ -n "$RD" ]; then result media-redeny PASS "granted with adb's pm grant: denied again ${RD} s later"
+  else result media-redeny FAIL "granted with adb's pm grant and still granted after 30 s: $L2"; fi
   # Without the password the box stays ticked and can't be changed.
   media_open user > /dev/null
   H="$(find_scroll_info desc "block photos $LIMC")"

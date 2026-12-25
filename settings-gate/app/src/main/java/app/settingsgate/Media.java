@@ -46,7 +46,8 @@ final class Media {
             Manifest.permission.WRITE_EXTERNAL_STORAGE));
 
     private static final String OP_ALL_FILES = "android:manage_external_storage";
-    private static final long CHECK_EVERY_MS = 60_000;
+    /** adb's shell can grant past a policy (the phone has adb off), so look again every 15 s. */
+    private static final long CHECK_EVERY_MS = 15_000;
     private static long lastCheck;
 
     private Media() {}
@@ -136,6 +137,7 @@ final class Media {
             Set<String> listed = Gate.getSet(c, K_APPS);
             listed.removeAll(protectedApps);
             Set<String> denied = Gate.getSet(c, K_DENIED);
+            Set<String> deniedBefore = new LinkedHashSet<>(denied);
             for (String p : listed) {
                 if (!Gate.isInstalled(c, p)) continue;
                 for (String perm : requested(c, p)) {
@@ -156,15 +158,16 @@ final class Media {
                 if (listed.contains(p)) continue;
                 if (!protectedApps.contains(p) && Gate.isInstalled(c, p)) {
                     for (String perm : requested(c, p)) {
+                        // Denied, or granted past the policy by adb's shell: either way still fixed.
                         if (dpm.getPermissionGrantState(admin, p, perm)
-                                != DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED) continue;
+                                == DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT) continue;
                         Gate.step("release " + perm + " " + p, () -> dpm.setPermissionGrantState(admin, p, perm,
                                 DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT));
                     }
                 }
                 denied.remove(p);
             }
-            Gate.putSet(c, K_DENIED, denied);
+            if (!denied.equals(deniedBefore)) Gate.putSet(c, K_DENIED, denied);
             pauseAllFiles(c, listed);
         }
     }
