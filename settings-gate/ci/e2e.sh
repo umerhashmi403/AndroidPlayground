@@ -378,11 +378,18 @@ protect_blocker() {
   enter_password "$PW" admin
   for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
   focus | grep -q AdminActivity || { echo "Admin options didn't open ($(focus))"; return 1; }
+  # Bring the field into the top third first: with the keyboard up, a Save button lower down
+  # would sit under the keyboard and the tap would land on a key.
+  for _ in $(seq 1 8); do
+    Y="$(node_attr id "$PKG:id/protectedList" | awk '{print $2}')"
+    [ -n "$Y" ] && [ "$Y" -lt $((SH / 3)) ] && break
+    up_swipe
+  done
   tap_node id "$PKG:id/protectedList" || { echo "list field not found"; return 1; }
   sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 60)) > /dev/null
   sh_ input text "$BLOCKER" > /dev/null; sleep 0.5
   # No Back to hide the keyboard: Back would also close Admin options.
-  tap_scroll id "$PKG:id/saveProtected" || { echo "save button not found"; return 1; }
+  tap_node id "$PKG:id/saveProtected" || tap_scroll id "$PKG:id/saveProtected" || { echo "save button not found"; return 1; }
   sleep 2; dump && find_node any '(expect them anyway)' --clickable > /dev/null && { cp "$DUMP" "$OUT/protect-unmet-dialog.xml"; tap_node any '(expect them anyway)' --clickable > /dev/null; }
   for _ in $(seq 1 10); do
     sleep 1; ST="$(node_attr id "$PKG:id/protectedStatus" | tr '\n' ' ')"
