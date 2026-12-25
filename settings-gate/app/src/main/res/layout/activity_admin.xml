@@ -29,6 +29,12 @@
             android:layout_height="wrap_content"
             android:text="Blocked sites (any change)" />
 
+        <Button
+            android:id="@+id/adminMedia"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Photos and videos (any change)" />
+
         <!-- Protected apps -->
         <TextView
             android:layout_width="wrap_content"

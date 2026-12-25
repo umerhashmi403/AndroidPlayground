@@ -1493,7 +1493,7 @@ final class Gate {
      */
     static Set<String> heldByOthers(Context c, String key) {
         Set<String> out = new LinkedHashSet<>();
-        for (String k : new String[] {K_SUSPENDED, K_LOCKDOWN_SUSPENDED, Limits.K_SUSPENDED, Sites.K_SUSPENDED}) {
+        for (String k : new String[] {K_SUSPENDED, K_LOCKDOWN_SUSPENDED, Limits.K_SUSPENDED, Sites.K_SUSPENDED, Media.K_SUSPENDED}) {
             if (!k.equals(key)) out.addAll(getSet(c, k));
         }
         return out;
@@ -1642,6 +1642,7 @@ final class Gate {
         step("settings rules", () -> applyRules(c, SETTINGS_RULES, !settingsOpen));
         step("protected apps", () -> protectApps(c));
         step("blocked sites", () -> Sites.apply(c));
+        step("photos and videos", () -> Media.apply(c));
         step("accessibility", () -> restoreAccessibility(c));
         step("expected permissions", () -> grantExpectedPermissions(c));
         step("watch", () -> checkWatch(c));

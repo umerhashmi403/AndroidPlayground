@@ -152,6 +152,12 @@ public class AdminActivity extends Activity {
             startActivity(new Intent(this, SitesActivity.class)
                     .putExtra(SitesActivity.EXTRA_ADMIN, true));
         });
+        // Photos and videos with the password: giving access back too.
+        findViewById(R.id.adminMedia).setOnClickListener(v -> {
+            Gate.markAdminAuthorized();
+            startActivity(new Intent(this, MediaActivity.class)
+                    .putExtra(MediaActivity.EXTRA_ADMIN, true));
+        });
 
         // Reset protection
         EditText frp = findViewById(R.id.frpAccounts);

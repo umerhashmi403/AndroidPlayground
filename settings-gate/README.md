@@ -1,4 +1,4 @@
-# Settings Gate 2.11.0
+# Settings Gate 2.12.0
 
 A device-owner app for Android 10–17 (built for a Samsung Galaxy S24 FE, SM-S721U1). It replaces Family Link's
 install approvals and punishes tampering with your blocker apps:
@@ -74,6 +74,11 @@ install approvals and punishes tampering with your blocker apps:
   2.11: the same sites are blocked in every other app too, by a DNS-only VPN that Settings Gate makes
   the always-on VPN, with VPN settings locked; there a blocked site just fails to load. Chrome stays
   an ordinary app, so lockdowns and daily limits can still pause it.
+- **Photos and videos (2.12).** Per app, for apps that aren't protected: **anyone can block an app's
+  access to your photos and videos; giving it back needs the password**. Settings Gate denies the
+  app's photo and video permissions by device-owner policy, so Settings shows them greyed out and
+  the app can't ask again. Android's photo picker needs no permission, so a blocked app can still
+  open it and receive the photos you pick there (see *Limits*).
 
 The password unlocks **Settings** (the tamper checks, the date and default-apps rules and the paused
 list) and **app installs and uninstalls** separately, each for 5–60 minutes. Both relock on a timer, with *Lock now*, and on every restart. Quick-panel toggles (Wi-Fi,
@@ -254,6 +259,10 @@ Common errors:
   full address: it's trimmed to the site) and tap *Block*. A site covers its subdomains (`www.`,
   `m.`); a path (`youtube.com/shorts`) blocks just that part. Unblocking is in Admin options ›
   *Blocked sites (any change)*. A tab that already shows the site keeps it until it's reloaded.
+- **Photos and videos:** *Photos and videos (block only)* on the main screen lists the apps that ask
+  for photo and video access. Tick an app and tap *Save*; it's blocked at once, and its box stays
+  ticked and greyed out. Admin options › *Photos and videos (any change)* can untick it, which hands
+  the permission back to the app's own choice (it still has to ask again).
 - **Daily limits:** *Daily limits (make stricter)* on the main screen lists your apps with today's time.
   Type minutes per day next to an app (0 blocks it) and tap *Save limits*. Without the password you can
   only add a limit or lower one; anything else stays as it was. With the password, Admin options ›
@@ -264,6 +273,7 @@ Common errors:
 
 - **Daily limits (any change).** The same list, where limits can also be raised or removed.
 - **Blocked sites (any change).** The same list, with an *Unblock* button per site.
+- **Photos and videos (any change).** The same list, where apps can also be unticked.
 - **Protected apps.** One package name per line. A newly protected app starts with everything it has
   on now expected, plus not paused, unrestricted battery and keeping permissions when unused.
 - **Expected to stay on.** A tick box per item for each protected app, showing whether it's on now.
@@ -388,6 +398,13 @@ Not visible to Settings Gate, so not watched:
   which a device owner can't lock on, so switching it off starts the lockdown instead.
 - **During a Settings unlock nothing is punished.** Protected apps' accessibility services are still
   switched back on, and the always-on rules still apply.
+- **Photos and videos: the permissions only.** Settings Gate denies `READ_MEDIA_IMAGES`,
+  `READ_MEDIA_VIDEO`, Android 14's "selected photos" permission, and the older storage permissions
+  (for apps built for Android 12 and earlier these also cover music and other files). Not covered:
+  Android's photo picker and the Files picker, which need no permission and hand over only what you
+  pick; photos and videos the app took or saved itself; and anything you share to it. An app with
+  *All files access* could read everything, so a blocked app that has it is paused until it's
+  switched off. Protected apps can't be blocked: their permissions are locked on.
 - **Blocked sites: Chrome by address, other apps by name.** Apps that show web pages inside
   themselves (Android's WebView) ignore Chrome's list ([Google](https://support.google.com/chrome/a/answer/9942583)),
   so since 2.11 the VPN answers "no such site" when any app looks up a blocked site or its
@@ -425,7 +442,7 @@ keyAlias=settingsgate
 keyPassword=...
 ```
 
-Package: `app.settingsgate` (v2.11.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
+Package: `app.settingsgate` (v2.12.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
 
 ## Tests
 
@@ -435,7 +452,7 @@ runs `ci/e2e.sh` on Android 15, 16 and 17 emulators. `testapp/` builds two stand
 accessibility service and a device admin, and a "sideload" APK, plus three plain apps (SG limit A, B
 and C) to put daily limits on and a stand-in browser for the blocked-sites checks. The tests drive the screen the way a user would.
 
-Results for 2.11.0 (December 12, 2026), from the last full run on Android 15, 16 and 17. The run did
+Results for 2.12.0 (December 25, 2026), from the last full run on Android 15, 16 and 17. The run did
 the main suite twice per version, plus the extended, upgrade and adb cut-off tests.
 
 **Main suite (87 checks):**
@@ -452,7 +469,7 @@ the main suite twice per version, plus the extended, upgrade and adb cut-off tes
   - Both install rules switched off in Admin options allowed an APK to install with everything else locked.
   - Battery exemption removed while locked: lockdown. The blocker's own *Remove permissions if unused* switched on: no lockdown, since Android keeps it off for every app on a device-owner phone.
 
-**Upgrade from 2.5 to 2.11.0, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
+**Upgrade from 2.5 to 2.12.0, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
 the installing rule lifted for updates afterwards, with sideloading still blocked.
 
 **adb cut-off on 17:** setting the password cut adb off.
@@ -471,6 +488,15 @@ the installing rule lifted for updates afterwards, with sideloading still blocke
 | Restart straight after a lockdown | The emulator restarted within a second of the lockdown starting; every app was paused again after the restart. |
 | Pausing a protected app | Android refused ("protected package") even with app installs unlocked. |
 | Idle CPU | 0.09–0.18% with the screen on (55–110 ms per minute), 50–70 ms per minute with it off |
+
+**Photos and videos (2.12, extended tests, all passed on 15, 16 and 17):**
+
+| Check | Result |
+|---|---|
+| Block without the password | SG limit C had its photo permission allowed; ticking it on the main screen's *Photos and videos* list denied it by policy (`granted=false`, `POLICY_FIXED`). |
+| Granted past the policy | adb's shell can still grant it (a set-up phone has adb off); Settings Gate denied it again 7 s later. |
+| No undo without the password | The ticked box was greyed out. |
+| Give access back with the password | The policy was cleared and allowing the permission worked again. |
 
 **Blocked sites (2.10 and 2.11, extended tests, all passed on 15, 16 and 17):**
 
@@ -502,6 +528,7 @@ the installing rule lifted for updates afterwards, with sideloading still blocke
 
 **Fixed along the way:**
 
+- 2.12: Android 17 reports a permission that adb granted past the policy as still denied, so Settings Gate now checks the grant itself before deciding it's denied. Giving access back now clears the policy whatever state it's in.
 - 2.11: the site filter lacked the internet permission, so it could block names but not pass any other lookup on: with a site blocked, nothing would have loaded in any app, Chrome included. The tests caught it (example.org didn't resolve until the VPN went away); 2.11.0 has the permission and logs lookups no DNS server answered.
 - 2.9.2: a restart straight after an unpause could undo it, the same delay as below in the other direction. A finished restore session ends the lockdown and restarts at once; on Android 15 the browser came back paused after the restart, with nothing left that knew to unpause it. Settings Gate now remembers what it unpaused for a minute, unpauses it again after a restart if nothing wants it paused, and holds a forced restart for a few seconds after an unpause.
 - 2.9.1: a restart within seconds of a pause could undo it. Android keeps a new pause in memory for several seconds before saving it, and Settings Gate trusted its own list. The tests caught it with daily limits: on all three versions, an app that had just run out came back unpaused after a restart. Settings Gate now saves the day's usage the moment an app runs out, checks after every start and every minute that apps out of time are still paused, and pauses every lockdown app again at each start (a forced restart straight after a lockdown starts had the same weak spot).

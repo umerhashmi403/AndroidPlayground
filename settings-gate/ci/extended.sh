@@ -280,13 +280,13 @@ else
       enter_password "$PW" admin
       for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
       focus | grep -q AdminActivity || { echo "Admin options didn't open ($(focus))"; return 1; }
+      # With the field in the top part of the screen, Save stays clear of the keyboard and the
+      # gesture bar.
+      field_to_top protectedList
       tap_node id "$PKG:id/protectedList" || { cp "$DUMP" "$OUT/protect-two.xml"; echo "list not found"; return 1; }
       sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 60)) > /dev/null
       sh_ input text "$BLOCKER,$SIDELOAD" > /dev/null; sleep 0.5
-      # The Save button can sit at the very bottom, under the gesture bar, where a tap doesn't reach
-      # the app: scroll it up first.
-      up_swipe
-      find_scroll "$PKG:id/saveProtected" || { cp "$DUMP" "$OUT/protect-two-nosave.xml"; echo "save not found"; return 1; }
+      tap_node id "$PKG:id/saveProtected" || find_scroll "$PKG:id/saveProtected" || { cp "$DUMP" "$OUT/protect-two-nosave.xml"; echo "save not found"; return 1; }
       sleep 2; dump && cp "$DUMP" "$OUT/protect-two-dialog.xml"
       # A tap that landed while the page was still scrolling saves nothing: no question, and the
       # status still lists only the first app. Tap Save again.
@@ -950,6 +950,72 @@ else
   elif echo "$R2" | grep -q "^PING"; then result sites-vpn-off FAIL "the VPN went away but www.example.com still doesn't resolve: $R3"
   else result sites-vpn-off INFO "the VPN went away; no network to check lookups ($R3)"; fi
   sh_ am force-stop "$CHROME" > /dev/null
+fi
+
+# ============================================================================================
+# E11. Photos and videos blocked (2.12): anyone can block an app's photo and video permissions,
+# which are then denied by policy (greyed out in Settings, adb can't grant them); only the
+# password holder can give access back.
+# ============================================================================================
+say "E11: photos and videos"
+MP=READ_MEDIA_IMAGES
+perm_line() { sh_ dumpsys package "$1" | grep -m1 "android.permission.$2:" | tr -d '\r' | sed 's/^ *//'; }
+find_scroll_info() { # selector... -> prints the node (ui.py's line) without tapping it, scrolling to find it
+  for _ in $(seq 1 12); do dump > /dev/null; find_node "$@" && return 0; up_swipe; done
+  for _ in $(seq 1 8); do down_swipe; dump > /dev/null; find_node "$@" && return 0; done
+  return 1
+}
+media_open() { # user|admin
+  if [ "$1" = admin ]; then
+    enter_password "$PW" admin
+    for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+    tap_scroll id "$PKG:id/adminMedia" > /dev/null
+  else
+    open_app; tap_scroll id "$PKG:id/media" > /dev/null
+  fi
+  for _ in $(seq 1 20); do focus | grep -q MediaActivity && return 0; sleep 0.5; done
+  return 1
+}
+if ! installed "$LIMC"; then
+  result media INFO "SG limit C isn't installed"
+else
+  sh_ pm grant "$LIMC" "android.permission.$MP" > /dev/null 2>&1   # as if the user had allowed it
+  L0="$(perm_line "$LIMC" "$MP")"
+  media_open user > /dev/null
+  find_scroll_any desc "block photos $LIMC" > /dev/null; sleep 1
+  tap_node id "$PKG:id/mediaSave" > /dev/null || { find_scroll_any id "$PKG:id/mediaSave" > /dev/null; }
+  sleep 1.5; tap_node any '(block)' --clickable > /dev/null; sleep 3
+  dump > /dev/null; cp "$DUMP" "$OUT/media-user.xml"; shot media-user
+  home
+  L1=""; for _ in $(seq 1 10); do L1="$(perm_line "$LIMC" "$MP")"; echo "$L1" | grep -q "granted=false" && break; sleep 1; done
+  if ! echo "$L0" | grep -q "granted=true"; then result media-block INFO "couldn't grant the permission first ($L0)"
+  elif echo "$L1" | grep -q "granted=false" && echo "$L1" | grep -q POLICY_FIXED; then
+    result media-block PASS "without the password: SG limit C's photo permission went from allowed to denied by policy ($L1)"
+  else result media-block FAIL "after blocking: $L1"; fi
+  # adb's shell can grant past the policy (USB debugging is off on a set-up phone): Settings Gate
+  # denies it again on its next look.
+  sh_ pm grant "$LIMC" "android.permission.$MP" > /dev/null 2>&1
+  T0=$(date +%s); L2=""; RD=""
+  for _ in $(seq 1 30); do sleep 1; L2="$(perm_line "$LIMC" "$MP")"; echo "$L2" | grep -q "granted=false" && { RD=$(( $(date +%s) - T0 )); break; }; done
+  if [ -n "$RD" ]; then result media-redeny PASS "granted with adb's pm grant: denied again ${RD} s later"
+  else result media-redeny FAIL "granted with adb's pm grant and still granted after 30 s: $L2"; fi
+  # Without the password the box stays ticked and can't be changed.
+  media_open user > /dev/null
+  H="$(find_scroll_info desc "block photos $LIMC")"
+  home
+  if echo "$H" | grep -q "enabled=false" && echo "$H" | grep -q "checked=true"; then result media-no-undo PASS "without the password SG limit C's box is ticked and greyed out"
+  else result media-no-undo FAIL "SG limit C's box without the password: ${H:-not found}"; fi
+  # With the password: give access back.
+  media_open admin > /dev/null
+  find_scroll_any desc "block photos $LIMC" > /dev/null; sleep 1
+  tap_node id "$PKG:id/mediaSave" > /dev/null || { find_scroll_any id "$PKG:id/mediaSave" > /dev/null; }
+  sleep 3; home
+  L3=""; for _ in $(seq 1 10); do L3="$(perm_line "$LIMC" "$MP")"; echo "$L3" | grep -q POLICY_FIXED || break; sleep 1; done
+  sh_ pm grant "$LIMC" "android.permission.$MP" > /dev/null 2>&1; sleep 1
+  L4="$(perm_line "$LIMC" "$MP")"
+  if ! echo "$L3" | grep -q POLICY_FIXED && echo "$L4" | grep -q "granted=true"; then
+    result media-unblock PASS "with the password: no longer fixed by policy ($L3), and allowing it worked again"
+  else result media-unblock FAIL "after giving access back: $L3; after pm grant: $L4"; fi
 fi
 
 # ============================================================================================

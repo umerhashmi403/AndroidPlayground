@@ -121,7 +121,8 @@ unlock_apps_wait() {
 }
 installed() { sh_ pm path "$1" | grep -q package:; }
 open_app() { sh_ input keyevent KEYCODE_WAKEUP > /dev/null; sh_ am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 1.5; }
-enter_password() { open_app; type_secret password "$1" || return 1; hide_ime; tap_node id "$PKG:id/$2"; }
+enter_password() { # the button may sit below the fold (2.12 added one above Admin options)
+  open_app; type_secret password "$1" || return 1; hide_ime; tap_node id "$PKG:id/$2" || tap_scroll id "$PKG:id/$2"; }
 uptime_s() { sh_ cut -d. -f1 /proc/uptime; }
 REBOOTED=0; ENGAGED=""
 wait_restart() { # since-uptime -> sets REBOOTED, ENGAGED
@@ -165,6 +166,22 @@ why_not_suspended() { timeout 20 adb logcat -d -s PackageManager:W 2> /dev/null 
 # Swipes stay in the top half of the screen, clear of the keyboard; no Back (it would close Admin options).
 up_swipe() { sh_ input swipe $((SW / 2)) $((SH / 2)) $((SW / 2)) $((SH / 8)) 300 > /dev/null; sleep 0.8; }
 down_swipe() { sh_ input swipe $((SW / 2)) $((SH / 8)) $((SW / 2)) $((SH / 2)) 300 > /dev/null; sleep 0.8; }
+# Scrolls in small, slow steps until the view with this id sits in the top two fifths, so that
+# what's just below it stays clear of the keyboard once the field is tapped.
+field_to_top() {
+  local y
+  for _ in $(seq 1 14); do
+    y="$(node_attr id "$PKG:id/$1" | awk '{print $2}')"
+    if [ -n "$y" ] && [ "$y" -gt $((SH / 10)) ] && [ "$y" -lt $((SH * 2 / 5)) ]; then return 0; fi
+    if [ -n "$y" ] && [ "$y" -le $((SH / 10)) ]; then   # too far up: a small step back down
+      sh_ input swipe $((SW / 2)) $((SH * 3 / 10)) $((SW / 2)) $((SH * 9 / 20)) 700 > /dev/null
+    else                                                 # below, or not on screen yet: a small step up
+      sh_ input swipe $((SW / 2)) $((SH * 9 / 20)) $((SW / 2)) $((SH * 3 / 10)) 700 > /dev/null
+    fi
+    sleep 0.8
+  done
+  return 1
+}
 find_scroll() { # id -> taps it, scrolling the top half
   for _ in $(seq 1 16); do tap_node id "$1" && return 0; up_swipe; done
   for _ in $(seq 1 8); do down_swipe; tap_node id "$1" && return 0; done
@@ -377,11 +394,14 @@ protect_blocker() {
   enter_password "$PW" admin
   for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
   focus | grep -q AdminActivity || { echo "Admin options didn't open ($(focus))"; return 1; }
+  # Bring the field into the top third first: with the keyboard up, a Save button lower down
+  # would sit under the keyboard and the tap would land on a key.
+  field_to_top protectedList
   tap_node id "$PKG:id/protectedList" || { echo "list field not found"; return 1; }
   sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 60)) > /dev/null
   sh_ input text "$BLOCKER" > /dev/null; sleep 0.5
   # No Back to hide the keyboard: Back would also close Admin options.
-  tap_scroll id "$PKG:id/saveProtected" || { echo "save button not found"; return 1; }
+  tap_node id "$PKG:id/saveProtected" || tap_scroll id "$PKG:id/saveProtected" || { echo "save button not found"; return 1; }
   sleep 2; dump && find_node any '(expect them anyway)' --clickable > /dev/null && { cp "$DUMP" "$OUT/protect-unmet-dialog.xml"; tap_node any '(expect them anyway)' --clickable > /dev/null; }
   for _ in $(seq 1 10); do
     sleep 1; ST="$(node_attr id "$PKG:id/protectedStatus" | tr '\n' ' ')"
