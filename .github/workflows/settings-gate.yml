@@ -51,7 +51,8 @@ jobs:
           for f in lima limb limc browser; do cp testapp/build/outputs/apk/$f/debug/testapp-$f-debug.apk ../apks/$f.apk; done
       - name: Previous release (2.5) with the same CI key, for the upgrade test
         run: |
-          git worktree add ../../old 1345f01
+          # Settings Gate 2.5; its commit ID changed in the December 17 history cleanup (was 1345f01).
+          git worktree add ../../old 20d942a
           cp ci.jks keystore.properties ../../old/settings-gate/
           cd ../../old/settings-gate && chmod +x gradlew && ./gradlew --no-daemon -q :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/apks/settingsgate-old.apk"
