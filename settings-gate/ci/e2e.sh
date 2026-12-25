@@ -380,10 +380,15 @@ protect_blocker() {
   focus | grep -q AdminActivity || { echo "Admin options didn't open ($(focus))"; return 1; }
   # Bring the field into the top third first: with the keyboard up, a Save button lower down
   # would sit under the keyboard and the tap would land on a key.
-  for _ in $(seq 1 8); do
+  for _ in $(seq 1 14); do
     Y="$(node_attr id "$PKG:id/protectedList" | awk '{print $2}')"
-    [ -n "$Y" ] && [ "$Y" -lt $((SH / 3)) ] && break
-    up_swipe
+    if [ -n "$Y" ] && [ "$Y" -gt $((SH / 10)) ] && [ "$Y" -lt $((SH * 2 / 5)) ]; then break; fi
+    if [ -n "$Y" ] && [ "$Y" -le $((SH / 10)) ]; then   # too far up: a small step back down
+      sh_ input swipe $((SW / 2)) $((SH * 3 / 10)) $((SW / 2)) $((SH * 9 / 20)) 700 > /dev/null
+    else                                                 # below, or not on screen yet: a small step up
+      sh_ input swipe $((SW / 2)) $((SH * 9 / 20)) $((SW / 2)) $((SH * 3 / 10)) 700 > /dev/null
+    fi
+    sleep 0.8
   done
   tap_node id "$PKG:id/protectedList" || { echo "list field not found"; return 1; }
   sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 60)) > /dev/null
