@@ -163,6 +163,34 @@ LB_BEFORE=$FAILS
 close_test close-test-window-launchbounds "$PKG" -n "$PKG/.MainActivity" --ez test_popup true
 if [ "$FAILS" -gt "$LB_BEFORE" ]; then FAILS=$LB_BEFORE; echo "close-test-window-launchbounds | INFO | (not a core test: launch bounds did not open a pop-up here)" >> "$RES"; fi
 
+# A pop-up stretched to the full screen width no longer looks like one by size; on Android 17 its title bar
+# (a window of its own type) still gives it away.
+if [ "$SDK" -ge 37 ]; then
+  dbg --es cmd pause
+  mark
+  sh_ am start --windowingMode 5 -n "$PKG/.TestTargetActivity" > /dev/null
+  if wait_since "FLOATING $PKG bounds" 15; then
+    TID="$(sh_ dumpsys activity activities | grep -oE '#[0-9]+ type=standard A=[0-9]+:dev.wittle.popupcloser.test' | head -1 | grep -oE '^#[0-9]+' | tr -d '#')"
+    RESIZE="$(sh_ am task resize "$TID" 0 "$((SH / 4))" "$SW" "$((SH * 3 / 4))")"
+    sleep 2
+    shot wide-popup-before
+    dbg --es cmd dump --es name wide
+    mark
+    dbg --es cmd resume
+    if ! wait_since "RESULT closed pop-up $PKG" 20; then
+      result close-full-width-popup FAIL "task=$TID resize=[$RESIZE] $(brief 'CLOSING|step:|RESULT|SKIP')"
+    elif since | grep -q "found by its title bar"; then
+      result close-full-width-popup PASS "$(brief 'CLOSING|step:|RESULT')"
+    else
+      result close-full-width-popup INFO "closed, but the resize to full width didn't take: [$RESIZE] $(brief 'CLOSING|RESULT')"
+    fi
+  else
+    result close-full-width-popup FAIL "test window never detected: $(brief 'FLOATING|SKIP|TARGET')"
+    dbg --es cmd resume
+  fi
+  sleep 1
+fi
+
 # A pop-up opened while another app's full-screen lock/PIN overlay is showing (AppLock, StayFocused...).
 # Accessibility reports such overlays as system windows; they must not stop the closer.
 sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW allow > /dev/null

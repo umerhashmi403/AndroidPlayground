@@ -238,7 +238,7 @@ public class PopupDetectorTest {
 
     @Test public void captionWindowAloneDoesNotOverrideExcludedPackage() {
         WinSnap d = WinSnap.app(2, "com.google.android.permissioncontroller", new Box(60, 900, 1020, 1600));
-        WinSnap toastLike = WinSnap.of(3, WinSnap.TYPE_SYSTEM, "android", new Box(300, 880, 780, 960));
+        WinSnap toastLike = WinSnap.of(3, WinSnap.TYPE_SYSTEM, "android", new Box(60, 880, 1020, 960));
         PopupDetector.Analysis a = PopupDetector.analyze(d, list(fullscreen(1, "com.a"), d, toastLike), phone());
         assertNotNull(a.captionWindow);
         assertFalse(a.actionable());
@@ -287,6 +287,101 @@ public class PopupDetectorTest {
     @Test public void keyguardMakesScreenBusy() {
         WinSnap keyguard = WinSnap.of(4, WinSnap.TYPE_SYSTEM, "android", new Box(0, 0, 1080, 2400));
         assertTrue(PopupDetector.screenBusy(list(fullscreen(1, "com.a"), keyguard), phone()));
+    }
+
+    // ------------------------------------------------------------ Android 17 (from an S24 FE's diagnostics)
+
+    private static Screen s24fe() {
+        return new Screen(1080, 2340, 2.8125f).insets(new int[]{0}, new int[]{92}, new int[]{0}, new int[]{135});
+    }
+
+    /** The title bar as Android 17 reports it: its own window of type WINDOW_CONTROL. */
+    private static WinSnap titleBar17(int id, Box b, boolean withClose) {
+        WinSnap w = WinSnap.of(id, 7, "com.android.systemui", b);
+        w.layer = 2;
+        String p = "com.android.systemui:id/";
+        w.add(NodeSnap.of(p + "desktop_mode_caption", "", "", b, false));
+        w.add(NodeSnap.of(p + "caption_handle", "", "", new Box(b.l, b.t, b.l + 366, b.b), false));
+        if (withClose) {
+            w.add(NodeSnap.of(p + "minimize_window", "Minimize App", "", new Box(b.r - 400, b.t, b.r - 276, b.b), true));
+            w.add(NodeSnap.of(p + "maximize_window", "Maximize", "", new Box(b.r - 276, b.t, b.r - 152, b.b), true));
+            w.add(NodeSnap.of(p + "close_window", "Close App", "", new Box(b.r - 152, b.t, b.r, b.b), true));
+        }
+        return w;
+    }
+
+    private static WinSnap home17() { return WinSnap.app(16, "com.launcher", new Box(0, 0, 1080, 2340)); }
+
+    @Test public void android17TitleBarCloseIsFound() {
+        WinSnap p = WinSnap.app(4800, "com.b", new Box(81, 610, 999, 1780));
+        WinSnap bar = titleBar17(1874, new Box(81, 610, 999, 723), true);
+        List<WinSnap> all = list(bar, p, home17());
+        assertEquals(1, PopupDetector.floatingWindows(all, s24fe()).size());
+        assertTrue(PopupDetector.shouldInspectForCaption(bar, p, s24fe()));
+        PopupDetector.Analysis a = PopupDetector.analyze(p, all, s24fe());
+        assertTrue(a.actionable());
+        assertEquals("com.android.systemui:id/close_window", a.close.node.viewId);
+        assertEquals(923, a.close.tapX);
+    }
+
+    @Test public void android17PopupResizedToFullWidthIsFoundByItsTitleBar() {
+        WinSnap p = WinSnap.app(4800, "com.b", new Box(0, 92, 1080, 2205));
+        WinSnap bar = titleBar17(1874, new Box(0, 92, 1080, 205), true);
+        List<WinSnap> all = list(bar, p, home17());
+        List<WinSnap> f = PopupDetector.floatingWindows(all, s24fe());
+        assertEquals(1, f.size());
+        assertTrue(f.get(0).byCaption);
+        assertTrue(PopupDetector.analyze(p, all, s24fe()).actionable());
+    }
+
+    @Test public void splitTileWithBarButNoCloseIsLeftAlone() {
+        WinSnap top = WinSnap.app(1, "com.a", new Box(0, 0, 1080, 1150));
+        WinSnap bottom = WinSnap.app(2, "com.b", new Box(0, 1190, 1080, 2340));
+        WinSnap div = WinSnap.of(3, WinSnap.TYPE_SPLIT_SCREEN_DIVIDER, "com.android.systemui", new Box(0, 1150, 1080, 1190));
+        WinSnap bar = titleBar17(4, new Box(0, 1190, 1080, 1290), false);
+        List<WinSnap> all = list(bar, top, bottom, div);
+        for (WinSnap f : PopupDetector.floatingWindows(all, s24fe())) {
+            assertFalse(PopupDetector.analyze(f, all, s24fe()).actionable());
+        }
+    }
+
+    @Test public void fullScreenAppWithoutTitleBarIsNotACandidate() {
+        assertTrue(PopupDetector.floatingWindows(list(home17()), s24fe()).isEmpty());
+    }
+
+    @Test public void anotherAppsFloatingBubbleIsNotAPopupBar() {
+        WinSnap d = WinSnap.app(342, "com.mail", new Box(27, 1060, 1053, 1329));
+        WinSnap bubble = WinSnap.of(340, WinSnap.TYPE_SYSTEM, "com.tracker", new Box(0, 1069, 310, 1329));
+        bubble.add(NodeSnap.of("com.tracker:id/progress", "", "", new Box(0, 1109, 197, 1278), true));
+        bubble.add(NodeSnap.of("com.tracker:id/x", "Close", "", new Box(197, 1109, 276, 1278), true));
+        PopupDetector.Analysis a = PopupDetector.analyze(d, list(bubble, d), s24fe());
+        assertFalse(a.actionable());
+        assertNull(a.close);
+        assertNull(a.handle);
+    }
+
+    @Test public void statusBarOverDropdownNearTheTopIsNotAPopupBar() {
+        WinSnap d = WinSnap.app(380, "com.passwords", new Box(45, 191, 1035, 701));
+        WinSnap status = WinSnap.of(8, WinSnap.TYPE_SYSTEM, "com.android.systemui", new Box(0, 0, 1080, 92));
+        WinSnap behind = WinSnap.app(377, "", new Box(0, 0, 1080, 2340));
+        PopupDetector.Analysis a = PopupDetector.analyze(d, list(status, d, behind), s24fe());
+        assertFalse(a.actionable());
+        assertNull(a.handle);
+    }
+
+    @Test public void dialogOverAppThatHidesItsContentIsNotActionable() {
+        WinSnap d = WinSnap.app(2, "com.b", new Box(80, 800, 1000, 1500));
+        d.add(NodeSnap.of("com.b:id/close", "Close", "", new Box(900, 810, 990, 900), true));
+        WinSnap behind = WinSnap.app(1, "", new Box(0, 0, 1080, 2340));
+        assertFalse(PopupDetector.analyze(d, list(d, behind), s24fe()).actionable());
+    }
+
+    @Test public void diagnosticsLeaveOutAppText() {
+        String s = NodeSnap.of("com.b:id/title", "", "someone@example.com", new Box(0, 0, 9, 9), false).describeWithoutContent();
+        assertFalse(s, s.contains("someone"));
+        assertTrue(s, s.contains("19 chars"));
+        assertTrue(NodeSnap.of("android:id/close_window", "Close", "", new Box(0, 0, 9, 9), true)
+                .describeWithoutContent().contains("Close"));
     }
 
     @Test public void notificationShadeMakesScreenBusy() {

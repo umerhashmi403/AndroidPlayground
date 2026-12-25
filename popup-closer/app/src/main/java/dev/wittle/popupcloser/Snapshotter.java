@@ -114,11 +114,14 @@ final class Snapshotter {
         StringBuilder sb = new StringBuilder();
         for (WinSnap w : windows) {
             sb.append(w).append('\n');
+            // Diagnostics get shared, so apps' on-screen text (names, messages...) stays out of them.
+            boolean systemDrawn = w.type == WinSnap.TYPE_WINDOW_CONTROL || w.pkg.equals("com.android.systemui")
+                    || w.pkg.equals("android");
             for (NodeSnap n : w.nodes) {
                 int depth = n.key >= 0 && n.key < depths.size() ? depths.get(n.key) : 0;
                 sb.append("  ");
                 for (int i = 0; i < depth; i++) sb.append(". ");
-                sb.append(n).append('\n');
+                sb.append(systemDrawn ? n.toString() : n.describeWithoutContent()).append('\n');
             }
         }
         return sb.toString();

@@ -7,11 +7,14 @@ Android app (accessibility service + plain device admin) that closes any app ope
 1. On every window change it lists windows (`AccessibilityService.getWindows()`).
 2. **Geometry:** an application window that fills neither the screen's width nor its height, is not
    picture-in-picture and isn't a split-screen tile is a *candidate* (`core/PopupDetector.floatingWindows`).
+   So is any app window with a `TYPE_WINDOW_CONTROL` title bar along its top edge (Android 17), whatever its
+   size, but then only the title bar's own X counts as evidence.
 3. **Caption evidence:** dialogs look the same geometrically, so a candidate is only acted on if pop-up caption
    controls are found around its top edge: a `close_window`/`maximize_window` id, a caption/handle id, or a
    description like "YouTube app in Pop-up window" (`core/PopupDetector.analyze`).
    Only SystemUI's notification shade / lock screen makes it wait. Other apps' full-screen overlays (app-lock
-   PIN screens, blockers' block screens) are reported as system windows too, but never stop it (fixed in 1.0.2).
+   PIN screens, blockers' block screens) are reported as system windows too, but never stop it (fixed in 1.0.2),
+   and other apps' floating bubbles and the status bar are never taken for a pop-up's bar (fixed in 1.0.3).
 4. **Close:** click the X (accessibility click, then a real injected tap). If only the bar/handle is visible
    (One UI 3+ hides the buttons behind it), tap it first to reveal the X. If nothing works and the pop-up has
    input focus, press Back. It gives up after 5 s and retries 10 s later.
@@ -33,7 +36,9 @@ There is no anti-tamper.
 - Samsung Galaxy S24 FE (SM-S721U1), One UI 8 / Android 16: pop-up bar is a separate SystemUI window with
   `com.android.systemui:id/close_window` ("Close <app>"); test pop-up, Settings and the app itself closed in
   190–350 ms.
-- Emulators API 30/35/36 (CI). Touch-blocking measurements with real touchscreen input: the overlay blocks taps
+- Same phone on Android 17: the title bar has the same ids but is now a window of type 7
+  (`TYPE_WINDOW_CONTROL`), which 1.0.2 ignored, so it closed nothing. 1.0.3 handles it.
+- Emulators API 30/35/36/37 (CI). Touch-blocking measurements with real touchscreen input: the overlay blocks taps
   and drags on the pop-up and the 3-button Back key but not gesture-nav Back; the Android 15+ touchscreen claim
   blocks all of them; the app's own taps get through on both.
 
@@ -41,7 +46,7 @@ There is no anti-tamper.
 ```
 ./gradlew testDebugUnitTest assembleRelease   # needs Android SDK 36
 ```
-GitHub Actions (`.github/workflows/popup-closer.yml`) runs unit tests, then `ci/e2e.sh` on API 30/35/36
+GitHub Actions (`.github/workflows/popup-closer.yml`) runs unit tests, then `ci/e2e.sh` on API 30/35/36/37
 emulators (freeform windows via `am start --windowingMode 5`). The per-API `results.txt`, screenshots and
 window dumps are workflow artifacts; the `publish` job prints the summary. The debug build contains
 `DebugReceiver` and `TestLockOverlay`, CI-only hooks; the release APK has neither.
