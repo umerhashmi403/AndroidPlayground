@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.UserManager;
+import android.system.OsConstants;
 import android.util.Log;
 
 import java.io.FileInputStream;
@@ -20,6 +21,10 @@ import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -50,6 +55,14 @@ public class SiteVpn extends VpnService {
     static final AtomicLong forwarded = new AtomicLong();
     static final AtomicLong failed = new AtomicLong();
     static volatile String lastError = "";
+    /**
+     * Diagnostics mode only (2.12.1): the latest lookups, which app asked, and the answer, so the
+     * report can show which names an app uses. Kept in memory, never written anywhere else.
+     */
+    private static final int LOOKUP_LOG_MAX = 400;
+    private static final ArrayDeque<String> lookupLog = new ArrayDeque<>();
+    static final AtomicLong attributed = new AtomicLong();
+    static final AtomicLong unattributed = new AtomicLong();
     private static volatile long lastErrorLog;
     static volatile String upstreamNow = "";
 
@@ -262,7 +275,10 @@ public class SiteVpn extends VpnService {
         Dns.Query q = Dns.parseUdpDns(pkt, pkt.length);
         if (q == null) return; // not a DNS lookup over UDP: dropped (only DNS is routed here)
         lookups.incrementAndGet();
-        if (Dns.isBlocked(q.name, hosts(this))) {
+        boolean isBlocked = Dns.isBlocked(q.name, hosts(this));
+        // Ask Android which app sent it now, while the app's socket is still waiting for the answer.
+        if (Diagnostics.modeOn(this)) note(q, isBlocked ? "blocked" : "passed on");
+        if (isBlocked) {
             blocked.incrementAndGet();
             write(Dns.reply(q, Dns.nxdomain(q.dns, q.questionEnd)));
             return;
@@ -272,6 +288,43 @@ public class SiteVpn extends VpnService {
         try {
             p.execute(() -> forward(q));
         } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void note(Dns.Query q, String verdict) {
+        String app = owner(q);
+        String line = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(new Date())
+                + "  " + app + "  " + q.name + "  " + verdict;
+        synchronized (lookupLog) {
+            lookupLog.addLast(line);
+            while (lookupLog.size() > LOOKUP_LOG_MAX) lookupLog.removeFirst();
+        }
+    }
+
+    /** The app that sent a lookup, or why that isn't known. Only the active VPN may ask. */
+    private String owner(Dns.Query q) {
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            int uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_UDP,
+                    new InetSocketAddress(InetAddress.getByAddress(q.src), q.srcPort),
+                    new InetSocketAddress(InetAddress.getByAddress(q.dst), 53));
+            if (uid < 0) {
+                unattributed.incrementAndGet();
+                return "(app unknown)";
+            }
+            attributed.incrementAndGet();
+            String[] pkgs = getPackageManager().getPackagesForUid(uid);
+            return pkgs == null || pkgs.length == 0 ? "uid " + uid : String.join("|", pkgs);
+        } catch (Exception e) {
+            unattributed.incrementAndGet();
+            return "(app unknown: " + e.getClass().getSimpleName() + ")";
+        }
+    }
+
+    /** Diagnostics mode's lookup log, oldest first. */
+    static List<String> lookupLog() {
+        synchronized (lookupLog) {
+            return new ArrayList<>(lookupLog);
         }
     }
 

@@ -283,9 +283,17 @@ else
       # With the field in the top part of the screen, Save stays clear of the keyboard and the
       # gesture bar.
       field_to_top protectedList
-      tap_node id "$PKG:id/protectedList" || { cp "$DUMP" "$OUT/protect-two.xml"; echo "list not found"; return 1; }
-      sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 60)) > /dev/null
-      sh_ input text "$BLOCKER,$SIDELOAD" > /dev/null; sleep 0.5
+      local typed=""
+      for _ in 1 2 3; do
+        tap_node id "$PKG:id/protectedList" || { cp "$DUMP" "$OUT/protect-two.xml"; echo "list not found"; return 1; }
+        sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 60)) > /dev/null
+        sh_ input text "$BLOCKER,$SIDELOAD" > /dev/null; sleep 0.8
+        # The field must hold both apps before Save: a keyboard that came up late can eat the text.
+        typed="$(node_attr id "$PKG:id/protectedList")"
+        echo "$typed" | grep -q "$SIDELOAD" && break
+        field_to_top protectedList
+      done
+      echo "$typed" | grep -q "$SIDELOAD" || { cp "$DUMP" "$OUT/protect-two-typed.xml"; echo "the field didn't take the text: $(echo "$typed" | grep -o "text='[^']*'")"; }
       tap_node id "$PKG:id/saveProtected" || find_scroll "$PKG:id/saveProtected" || { cp "$DUMP" "$OUT/protect-two-nosave.xml"; echo "save not found"; return 1; }
       sleep 2; dump && cp "$DUMP" "$OUT/protect-two-dialog.xml"
       # A tap that landed while the page was still scrolling saves nothing: no question, and the
@@ -924,6 +932,13 @@ else
   lookup() { sh_ ping -c 1 -W 3 "$1" 2>&1 | head -1 | cut -c1-90; }
   VPN=""; for _ in $(seq 1 15); do [ "$(always_on)" = "$PKG" ] && { VPN=yes; break; }; sleep 2; done
   sleep 3; restrictions
+  # 2.12.1: in Diagnostics mode the site filter logs each lookup and the app that sent it.
+  DIAG_ON=""
+  if open_status; then
+    node_attr id "$PKG:id/statusDiagMode" | grep -q "ON" || { tap_scroll id "$PKG:id/statusDiagMode" > /dev/null; sleep 1; }
+    node_attr id "$PKG:id/statusDiagMode" | grep -q "ON" && DIAG_ON=yes
+  fi
+  home
   R1="$(lookup www.example.com)"; R2="$(lookup example.org)"
   { sh_ dumpsys connectivity | grep -iE "VPN|DnsAddresses" | head -20; timeout 20 adb logcat -d -s SettingsGate:W | grep -i "site filter" | tail -20; } > "$OUT/sites-vpn.txt" 2>&1
   if [ -z "$VPN" ]; then result sites-vpn FAIL "Settings Gate didn't become the always-on VPN (always-on: $(always_on))"
@@ -932,6 +947,26 @@ else
     if echo "$R2" | grep -q "^PING"; then result sites-vpn PASS "always-on VPN with VPN settings locked; www.example.com doesn't resolve for other apps ($R1); example.org does"
     else result sites-vpn INFO "www.example.com blocked for other apps, but example.org didn't resolve either ($R2): no network here?"; fi
   else result sites-vpn FAIL "www.example.com still resolves for other apps: $R1"; fi
+  if [ -n "$DIAG_ON" ]; then
+    N0="$(diag_files | wc -l)"
+    open_status; tap_scroll id "$PKG:id/statusDiagSave" > /dev/null
+    for _ in $(seq 1 30); do [ "$(diag_files | wc -l)" -gt "$N0" ] && break; sleep 1; done
+    sleep 3; home
+    F="$(diag_files | tail -1)"
+    sh_ cat "/sdcard/Download/$F" > "$OUT/diagnostics-lookups.txt"
+    LL="$(awk '/^==== Site filter lookups/{f=1; next} /^====/{f=0} f' "$OUT/diagnostics-lookups.txt")"
+    LB="$(echo "$LL" | grep -m1 'www\.example\.com  blocked')"
+    LP="$(echo "$LL" | grep -m1 'example\.org  passed on')"
+    # example.org may come from Android's own cache (Chrome looked it up earlier), so only the
+    # blocked lookup is sure to reach the filter.
+    if echo "$LB" | grep -q 'com.android.shell'; then
+      result sites-lookup-log PASS "the report names the app that looked the site up: '$(echo "$LB" | sed 's/^ *//')'${LP:+, '$(echo "$LP" | sed 's/^ *//')'}"
+    elif [ -n "$LB" ]; then result sites-lookup-log INFO "lookups logged, but the asking app wasn't found: '$(echo "$LB" | sed 's/^ *//')' ($(echo "$LL" | head -1 | sed 's/^ *//'))"
+    else result sites-lookup-log FAIL "no lookup lines in the report: $(echo "$LL" | head -3 | tr '\n' ' ' | cut -c1-200)"; fi
+    open_status && tap_scroll id "$PKG:id/statusDiagMode" > /dev/null; home
+  else
+    result sites-lookup-log FAIL "couldn't switch Diagnostics mode on"
+  fi
   # Unblock with the password.
   enter_password "$PW" admin
   for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
@@ -1016,6 +1051,60 @@ else
   if ! echo "$L3" | grep -q POLICY_FIXED && echo "$L4" | grep -q "granted=true"; then
     result media-unblock PASS "with the password: no longer fixed by policy ($L3), and allowing it worked again"
   else result media-unblock FAIL "after giving access back: $L3; after pm grant: $L4"; fi
+fi
+
+# ============================================================================================
+# E12. Photo picker probe (information for 2.12.1's write-up, never a failure): which app answers
+# each way of asking for a photo, and what pausing the photo picker's package does while an app
+# opens it, and to the phone's media storage.
+# ============================================================================================
+say "E12: photo picker probe"
+resolve() { sh_ cmd package resolve-activity --brief "$@" 2> /dev/null | tr -d '\r' | tail -1; }
+R_PICK="$(resolve -a android.provider.action.PICK_IMAGES)"
+R_GET="$(resolve -a android.intent.action.GET_CONTENT -t 'image/*' -c android.intent.category.OPENABLE)"
+R_OPEN="$(resolve -a android.intent.action.OPEN_DOCUMENT -t 'image/*' -c android.intent.category.OPENABLE)"
+R_PICKM="$(resolve -a android.intent.action.PICK -d content://media/external/images/media)"
+PP="${R_PICK%%/*}"
+MP_PKG="$(sh_ cmd package resolve-content-provider media 2> /dev/null | tr -d '\r' | head -1)"
+[ -z "$MP_PKG" ] && MP_PKG="$(sh_ dumpsys package providers 2> /dev/null | tr -d '\r' | grep -m1 -B1 -E '^ +\[media\]' | head -1)"
+{
+  echo "PICK_IMAGES -> $R_PICK"; echo "GET_CONTENT image/* -> $R_GET"; echo "OPEN_DOCUMENT image/* -> $R_OPEN"; echo "PICK media -> $R_PICKM"
+  echo "media provider: $MP_PKG"
+  echo "--- packages"; sh_ pm list packages -f 2> /dev/null | tr -d '\r' | grep -iE 'photopicker|providers\.media|documentsui'
+  echo "--- PICK_IMAGES handlers"; sh_ cmd package query-activities --brief -a android.provider.action.PICK_IMAGES 2> /dev/null | tr -d '\r'
+  echo "--- $PP"; sh_ dumpsys package "$PP" 2> /dev/null | tr -d '\r' | grep -iE 'versionName|codePath|apex|flags=|Provider|Service|mbedded' | head -60
+} > "$OUT/picker-probe.txt" 2>&1
+result picker-handler INFO "photo picker (PICK_IMAGES): $R_PICK; GET_CONTENT image/*: $R_GET; OPEN_DOCUMENT image/*: $R_OPEN; PICK from media: $R_PICKM; media storage provider in: $(echo "$MP_PKG" | cut -c1-120)"
+# The diagnostics report saved in E10 names the same picker (2.12.1), so a phone's report shows it too.
+RPL="$(grep -m1 'photo picker (PICK_IMAGES)' "$OUT/diagnostics-lookups.txt" 2> /dev/null)"
+if [ -n "$PP" ] && echo "$RPL" | grep -qF "$PP"; then result diag-pickers PASS "the report names the photo picker: $(echo "$RPL" | sed 's/^ *//')"
+elif [ -f "$OUT/diagnostics-lookups.txt" ]; then result diag-pickers FAIL "report line: ${RPL:-missing}; Android says $R_PICK"
+else result diag-pickers INFO "no report saved in E10"; fi
+PK_APP=app.sgtest.browser   # SG limit C is out of time (paused) by now
+if installed "$PK_APP" && [ -n "$PP" ]; then
+  # The shell may pause apps only while app installs are unlocked (the rules forbid it otherwise;
+  # Settings Gate itself, as device owner, may).
+  unlock_apps
+  picker_open() { # kind label -> what's in front after an app asks for a picture
+    sh_ am start -W -n "$PK_APP/app.sgtest.PickActivity" --es kind "$1" > /dev/null 2>&1; sleep 4
+    local f; f="$(focus)"; shot "picker-$1-$2"; dump > /dev/null && cp "$DUMP" "$OUT/picker-$1-$2.xml"
+    back; sleep 1; home; echo "$f"
+  }
+  mq() { sh_ content query --uri content://media/external/images/media --projection _id 2>&1 | tr -d '\r' | head -1 | cut -c1-80; }
+  B1="$(picker_open pick_images before)"; B2="$(picker_open get_content before)"; MQ0="$(mq)"
+  S="$(sh_ pm suspend "$PP" 2>&1 | tr -d '\r' | tail -1 | cut -c1-120)"; sleep 2
+  A1="$(picker_open pick_images paused)"; A2="$(picker_open get_content paused)"; A3="$(picker_open open_document paused)"; MQ1="$(mq)"
+  # Does saving a new picture into media storage still work while the picker is paused?
+  sh_ "echo probe > /sdcard/Pictures/sg-probe-$$.jpg" > /dev/null 2>&1
+  sh_ am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/sg-probe-$$.jpg" > /dev/null 2>&1; sleep 3
+  MQ2="$(sh_ "content query --uri content://media/external/file --projection _data" 2>&1 | tr -d '\r' | grep -m1 "sg-probe-$$" | cut -c1-120)"; MQ2="${MQ2:-not indexed}"
+  U="$(sh_ pm unsuspend "$PP" 2>&1 | tr -d '\r' | tail -1 | cut -c1-80)"; sleep 2
+  C1="$(picker_open pick_images after)"
+  sh_ rm -f "/sdcard/Pictures/sg-probe-$$.jpg" > /dev/null 2>&1
+  lock_all
+  result picker-paused INFO "pausing $PP ($S): photo picker from an app before: $B1 | paused: $A1 | after unpausing: $C1. GET_CONTENT image/* before: $B2 | paused: $A2. OPEN_DOCUMENT paused: $A3. Media storage query before: $MQ0 | paused: $MQ1. New file indexed while paused: $MQ2"
+else
+  result picker-paused INFO "no photo picker found or the stand-in browser missing (PICK_IMAGES: $R_PICK)"
 fi
 
 # ============================================================================================
