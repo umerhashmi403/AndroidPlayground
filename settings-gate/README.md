@@ -452,7 +452,7 @@ runs `ci/e2e.sh` on Android 15, 16 and 17 emulators. `testapp/` builds two stand
 accessibility service and a device admin, and a "sideload" APK, plus three plain apps (SG limit A, B
 and C) to put daily limits on and a stand-in browser for the blocked-sites checks. The tests drive the screen the way a user would.
 
-Results for 2.11.0 (December 12, 2026), from the last full run on Android 15, 16 and 17. The run did
+Results for 2.12.0 (December 25, 2026), from the last full run on Android 15, 16 and 17. The run did
 the main suite twice per version, plus the extended, upgrade and adb cut-off tests.
 
 **Main suite (87 checks):**
@@ -469,7 +469,7 @@ the main suite twice per version, plus the extended, upgrade and adb cut-off tes
   - Both install rules switched off in Admin options allowed an APK to install with everything else locked.
   - Battery exemption removed while locked: lockdown. The blocker's own *Remove permissions if unused* switched on: no lockdown, since Android keeps it off for every app on a device-owner phone.
 
-**Upgrade from 2.5 to 2.11.0, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
+**Upgrade from 2.5 to 2.12.0, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
 the installing rule lifted for updates afterwards, with sideloading still blocked.
 
 **adb cut-off on 17:** setting the password cut adb off.
@@ -488,6 +488,15 @@ the installing rule lifted for updates afterwards, with sideloading still blocke
 | Restart straight after a lockdown | The emulator restarted within a second of the lockdown starting; every app was paused again after the restart. |
 | Pausing a protected app | Android refused ("protected package") even with app installs unlocked. |
 | Idle CPU | 0.09–0.18% with the screen on (55–110 ms per minute), 50–70 ms per minute with it off |
+
+**Photos and videos (2.12, extended tests, all passed on 15, 16 and 17):**
+
+| Check | Result |
+|---|---|
+| Block without the password | SG limit C had its photo permission allowed; ticking it on the main screen's *Photos and videos* list denied it by policy (`granted=false`, `POLICY_FIXED`). |
+| Granted past the policy | adb's shell can still grant it (a set-up phone has adb off); Settings Gate denied it again 7 s later. |
+| No undo without the password | The ticked box was greyed out. |
+| Give access back with the password | The policy was cleared and allowing the permission worked again. |
 
 **Blocked sites (2.10 and 2.11, extended tests, all passed on 15, 16 and 17):**
 
@@ -519,6 +528,7 @@ the installing rule lifted for updates afterwards, with sideloading still blocke
 
 **Fixed along the way:**
 
+- 2.12: Android 17 reports a permission that adb granted past the policy as still denied, so Settings Gate now checks the grant itself before deciding it's denied. Giving access back now clears the policy whatever state it's in.
 - 2.11: the site filter lacked the internet permission, so it could block names but not pass any other lookup on: with a site blocked, nothing would have loaded in any app, Chrome included. The tests caught it (example.org didn't resolve until the VPN went away); 2.11.0 has the permission and logs lookups no DNS server answered.
 - 2.9.2: a restart straight after an unpause could undo it, the same delay as below in the other direction. A finished restore session ends the lockdown and restarts at once; on Android 15 the browser came back paused after the restart, with nothing left that knew to unpause it. Settings Gate now remembers what it unpaused for a minute, unpauses it again after a restart if nothing wants it paused, and holds a forced restart for a few seconds after an unpause.
 - 2.9.1: a restart within seconds of a pause could undo it. Android keeps a new pause in memory for several seconds before saving it, and Settings Gate trusted its own list. The tests caught it with daily limits: on all three versions, an app that had just run out came back unpaused after a restart. Settings Gate now saves the day's usage the moment an app runs out, checks after every start and every minute that apps out of time are still paused, and pauses every lockdown app again at each start (a forced restart straight after a lockdown starts had the same weak spot).
