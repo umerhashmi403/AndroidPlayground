@@ -1,4 +1,4 @@
-# Settings Gate 2.12.0
+# Settings Gate 2.12.1
 
 A device-owner app for Android 10–17 (built for a Samsung Galaxy S24 FE, SM-S721U1). It replaces Family Link's
 install approvals and punishes tampering with your blocker apps:
@@ -251,7 +251,11 @@ Common errors:
   - 24 hours of the protected apps' usage events;
   - Samsung Device care's and Digital Wellbeing's activities and providers;
   - daily limits, the Blocker status log, the screen captures, and Settings Gate's own log (kept
-    across restarts, with a state line every 10 minutes).
+    across restarts, with a state line every 10 minutes);
+  - 2.12.1: while Diagnostics mode is on, the site filter's latest 400 lookups, each with the app
+    that sent it and whether it was blocked. That shows which server names an app uses (to find
+    out what to block). It's kept in memory only, and the site filter runs only while a site is
+    blocked.
 
   *Diagnostics mode* adds a notification: open any screen, pull the notification down and tap
   *Capture screen*.
@@ -442,7 +446,7 @@ keyAlias=settingsgate
 keyPassword=...
 ```
 
-Package: `app.settingsgate` (v2.12.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
+Package: `app.settingsgate` (v2.12.1) · min Android 10 (API 29) · target API 35 · no third-party libraries.
 
 ## Tests
 

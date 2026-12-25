@@ -557,6 +557,16 @@ final class Diagnostics {
             line(sb, "new apps hidden until installs unlock", String.join(", ", Installs.held(c)));
         });
 
+        section(sb, "Site filter lookups (Diagnostics mode only, oldest first)");
+        safe(sb, () -> {
+            line(sb, "apps found / not found", SiteVpn.attributed.get() + " / " + SiteVpn.unattributed.get());
+            List<String> log = SiteVpn.lookupLog();
+            if (log.isEmpty()) {
+                sb.append("  (none: the site filter runs only while a site is blocked, and logs only in Diagnostics mode)\n");
+            }
+            for (String l : log) sb.append("  ").append(l).append('\n');
+        });
+
         section(sb, "Photos and videos blocked");
         safe(sb, () -> {
             line(sb, "apps", String.join(", ", Media.apps(c)));
