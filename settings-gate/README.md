@@ -252,6 +252,8 @@ Common errors:
   - Samsung Device care's and Digital Wellbeing's activities and providers;
   - daily limits, the Blocker status log, the screen captures, and Settings Gate's own log (kept
     across restarts, with a state line every 10 minutes);
+  - 2.12.1: which app answers when an app asks for a photo (the photo picker, *Get content* and
+    the Files picker);
   - 2.12.1: while Diagnostics mode is on, the site filter's latest 400 lookups, each with the app
     that sent it and whether it was blocked. That shows which server names an app uses (to find
     out what to block). It's kept in memory only, and the site filter runs only while a site is
@@ -456,7 +458,7 @@ runs `ci/e2e.sh` on Android 15, 16 and 17 emulators. `testapp/` builds two stand
 accessibility service and a device admin, and a "sideload" APK, plus three plain apps (SG limit A, B
 and C) to put daily limits on and a stand-in browser for the blocked-sites checks. The tests drive the screen the way a user would.
 
-Results for 2.12.0 (December 25, 2026), from the last full run on Android 15, 16 and 17. The run did
+Results for 2.12.1 (December 25, 2026), from the last full run on Android 15, 16 and 17. The run did
 the main suite twice per version, plus the extended, upgrade and adb cut-off tests.
 
 **Main suite (87 checks):**
@@ -473,7 +475,7 @@ the main suite twice per version, plus the extended, upgrade and adb cut-off tes
   - Both install rules switched off in Admin options allowed an APK to install with everything else locked.
   - Battery exemption removed while locked: lockdown. The blocker's own *Remove permissions if unused* switched on: no lockdown, since Android keeps it off for every app on a device-owner phone.
 
-**Upgrade from 2.5 to 2.12.0, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
+**Upgrade from 2.5 to 2.12.1, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
 the installing rule lifted for updates afterwards, with sideloading still blocked.
 
 **adb cut-off on 17:** setting the password cut adb off.
@@ -501,6 +503,22 @@ the installing rule lifted for updates afterwards, with sideloading still blocke
 | Granted past the policy | adb's shell can still grant it (a set-up phone has adb off); Settings Gate denied it again 7 s later. |
 | No undo without the password | The ticked box was greyed out. |
 | Give access back with the password | The policy was cleared and allowing the permission worked again. |
+
+**Diagnostics additions (2.12.1, all passed on 15, 16 and 17):** with a site blocked and
+Diagnostics mode on, the report listed `com.android.shell  www.example.com  blocked` for a lookup
+made from adb's shell, so the site filter can tell which app sent each lookup. The report's pickers
+section named the same photo picker Android does.
+
+**Photo picker probe (2.12.1, information only).** An app asked for a photo three ways, before and
+while the photo picker's package was paused:
+
+| | Android 15 | Android 16 | Android 17 |
+|---|---|---|---|
+| Photo picker (`PICK_IMAGES`) | inside the media storage module (`com.google.android.providers.media.module`) | its own package, `com.google.android.photopicker` | `com.google.android.photopicker` |
+| *Get content* for images | the photo picker | the photo picker | the Files picker, which can hand on to the photo picker |
+| Files picker (`OPEN_DOCUMENT`) | `com.google.android.documentsui` | the same | the same |
+| Photo picker's package paused | the picker and *Get content* showed Android's "app paused" screen; the Files picker still opened | the same | the same |
+| Media storage while paused | still answered, and indexed a new file | the same | the same |
 
 **Blocked sites (2.10 and 2.11, extended tests, all passed on 15, 16 and 17):**
 
