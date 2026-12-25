@@ -1,4 +1,4 @@
-# Settings Gate 2.12.1
+# Settings Gate 2.13.0
 
 A device-owner app for Android 10–17 (built for a Samsung Galaxy S24 FE, SM-S721U1). It replaces Family Link's
 install approvals and punishes tampering with your blocker apps:
@@ -79,6 +79,12 @@ install approvals and punishes tampering with your blocker apps:
   app's photo and video permissions by device-owner policy, so Settings shows them greyed out and
   the app can't ask again. Android's photo picker needs no permission, so a blocked app can still
   open it and receive the photos you pick there (see *Limits*).
+- **Photo picker paused while an app is open (2.13).** For the way around that: while a chosen app
+  is on screen (split screen, pop-up view and picture-in-picture included), Settings Gate pauses
+  Android's photo picker, so asking for a photo shows Android's "app paused" screen. As soon as
+  another app comes forward the picker works again, for every app. The Files picker can be paused
+  the same way (an option, off by default). Anyone can add an app or switch the option on; undoing
+  either needs the password.
 
 The password unlocks **Settings** (the tamper checks, the date and default-apps rules and the paused
 list) and **app installs and uninstalls** separately, each for 5–60 minutes. Both relock on a timer, with *Lock now*, and on every restart. Quick-panel toggles (Wi-Fi,
@@ -265,10 +271,12 @@ Common errors:
   full address: it's trimmed to the site) and tap *Block*. A site covers its subdomains (`www.`,
   `m.`); a path (`youtube.com/shorts`) blocks just that part. Unblocking is in Admin options ›
   *Blocked sites (any change)*. A tab that already shows the site keeps it until it's reloaded.
-- **Photos and videos:** *Photos and videos (block only)* on the main screen lists the apps that ask
-  for photo and video access. Tick an app and tap *Save*; it's blocked at once, and its box stays
-  ticked and greyed out. Admin options › *Photos and videos (any change)* can untick it, which hands
-  the permission back to the app's own choice (it still has to ask again).
+- **Photos and videos:** *Photos and videos (block only)* on the main screen lists your apps. Each
+  has *Block photos and videos* (apps that ask for that access) and *Pause the photo picker while
+  it's open*; at the top, *Also pause the Files picker while those apps are open*. Tick what you
+  want and tap *Save*; it applies at once, and the ticked boxes stay ticked and greyed out. Admin
+  options › *Photos and videos (any change)* can untick them. Unblocking hands the permission back
+  to the app's own choice (it still has to ask again).
 - **Daily limits:** *Daily limits (make stricter)* on the main screen lists your apps with today's time.
   Type minutes per day next to an app (0 blocks it) and tap *Save limits*. Without the password you can
   only add a limit or lower one; anything else stays as it was. With the password, Admin options ›
@@ -279,7 +287,7 @@ Common errors:
 
 - **Daily limits (any change).** The same list, where limits can also be raised or removed.
 - **Blocked sites (any change).** The same list, with an *Unblock* button per site.
-- **Photos and videos (any change).** The same list, where apps can also be unticked.
+- **Photos and videos (any change).** The same list, where boxes can also be unticked.
 - **Protected apps.** One package name per line. A newly protected app starts with everything it has
   on now expected, plus not paused, unrestricted battery and keeping permissions when unused.
 - **Expected to stay on.** A tick box per item for each protected app, showing whether it's on now.
@@ -411,6 +419,14 @@ Not visible to Settings Gate, so not watched:
   pick; photos and videos the app took or saved itself; and anything you share to it. An app with
   *All files access* could read everything, so a blocked app that has it is paused until it's
   switched off. Protected apps can't be blocked: their permissions are locked on.
+- **Photo picker pause: while the app is on screen.** The pause starts when the chosen app's window
+  appears and ends when another app's does, so with Maps navigating in picture-in-picture or split
+  screen, no app can open the photo picker until Maps is closed. The photo picker lives in its own
+  package on Android 16 and 17 (`com.google.android.photopicker`) and inside the media storage
+  module on 15; in the tests pausing either left media storage working. A picker that opened
+  before the pause took hold is closed with Back. Not covered: Android 14+'s embedded picker, which
+  draws inside the app's own screen (likely served by the same package, untested), and pickers an
+  app builds itself, which need the photo permission that *Block photos and videos* removes.
 - **Blocked sites: Chrome by address, other apps by name.** Apps that show web pages inside
   themselves (Android's WebView) ignore Chrome's list ([Google](https://support.google.com/chrome/a/answer/9942583)),
   so since 2.11 the VPN answers "no such site" when any app looks up a blocked site or its
@@ -448,7 +464,7 @@ keyAlias=settingsgate
 keyPassword=...
 ```
 
-Package: `app.settingsgate` (v2.12.1) · min Android 10 (API 29) · target API 35 · no third-party libraries.
+Package: `app.settingsgate` (v2.13.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
 
 ## Tests
 

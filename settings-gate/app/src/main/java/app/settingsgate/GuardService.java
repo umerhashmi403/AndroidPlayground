@@ -63,6 +63,7 @@ public class GuardService extends AccessibilityService {
                 Sites.check(app);
                 Installs.check(app, false);
                 Media.check(app);
+                if (Pickers.onScreen(app, onScreen)) handler.post(GuardService.this::closePicker);
                 Gate.checkAdmins(app);
                 if (Gate.inLockdown(app)) Gate.endCalls(app);
             });
@@ -168,6 +169,29 @@ public class GuardService extends AccessibilityService {
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             checkActiveWindow();
         }
+        // Photo picker paused while chosen apps are open (2.13): look once the screen settles.
+        handler.removeCallbacks(pickerCheck);
+        handler.postDelayed(pickerCheck, 150);
+    }
+
+    private final Runnable pickerCheck = () -> {
+        final List<String> onScreen = appWindowPackages();
+        final Context app = getApplicationContext();
+        adminChecks.execute(() -> {
+            if (Pickers.onScreen(app, onScreen)) handler.post(this::closePicker);
+        });
+    };
+
+    private long lastPickerClose;
+
+    /** A picker that opened before the pause took hold is closed with Back. */
+    private void closePicker() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastPickerClose < 1000) return;
+        lastPickerClose = now;
+        performGlobalAction(GLOBAL_ACTION_BACK);
+        Toast.makeText(this, "The photo picker is off while this app is open", Toast.LENGTH_SHORT).show();
+        Log.i(Gate.TAG, "watchdog closed the photo picker");
     }
 
     /** Closed on sight: apps out of time today (Settings is never closed). */
@@ -306,6 +330,7 @@ public class GuardService extends AccessibilityService {
     public void onDestroy() {
         if (instance == this) instance = null;
         handler.removeCallbacks(adminPoll);
+        handler.removeCallbacks(pickerCheck);
         adminChecks.shutdown();
         if (observer != null) getContentResolver().unregisterContentObserver(observer);
         if (packagesRegistered) {

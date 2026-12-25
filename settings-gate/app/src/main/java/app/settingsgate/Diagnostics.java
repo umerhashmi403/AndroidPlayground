@@ -570,6 +570,7 @@ final class Diagnostics {
                 line(sb, names[i], ri == null || ri.activityInfo == null ? "(none)"
                         : ri.activityInfo.packageName + "/" + ri.activityInfo.name);
             }
+            line(sb, "paused while chosen apps are open (2.13)", Pickers.state(c));
             for (String p : new String[] {"com.google.android.photopicker", "com.android.photopicker",
                     "com.google.android.providers.media.module", "com.android.providers.media.module",
                     "com.google.android.documentsui", "com.android.documentsui"}) {

@@ -1108,6 +1108,67 @@ else
 fi
 
 # ============================================================================================
+# E13. Photo picker paused while a chosen app is open (2.13). The stand-in browser plays Maps:
+# while it's on screen, asking for a photo shows "app paused"; once another app is in front the
+# picker works again, for other apps too. The Files picker only with its option on. Undoing either
+# needs the password.
+# ============================================================================================
+say "E13: photo picker paused while an app is open"
+PA=app.sgtest.browser
+DOCS="${R_OPEN%%/*}"
+pick_from() { # app kind label -> what's in front 4 s after the app asks for a picture
+  sh_ am start -W -n "$1/app.sgtest.PickActivity" --es kind "$2" > /dev/null 2>&1; sleep 4
+  local f; f="$(focus)"; shot "pick-$3"; dump > /dev/null && cp "$DUMP" "$OUT/pick-$3.xml"; back; sleep 1; echo "$f"
+}
+media_save() { # taps Save, and the question's Block button when it asks
+  tap_node id "$PKG:id/mediaSave" > /dev/null || find_scroll_any id "$PKG:id/mediaSave" > /dev/null
+  sleep 1.5; tap_node any '(block)' --clickable > /dev/null; sleep 2
+}
+if [ -z "$PP" ] || ! installed "$PA"; then
+  result picker-pause INFO "no photo picker found or the stand-in browser missing ($R_PICK)"
+else
+  media_open user > /dev/null
+  find_scroll_any desc "pause picker $PA" > /dev/null; sleep 0.5
+  media_save; home
+  sh_ am start -W -n "$PA/app.sgtest.TestActivity" > /dev/null 2>&1; sleep 4
+  S1="$(suspended_state "$PP")"
+  F1="$(pick_from "$PA" pick_images in-app)"
+  home; sleep 5
+  S2="$(suspended_state "$PP")"
+  F2="$(pick_from "$BLOCKER" pick_images other-app)"; home
+  if [ "$S1" = true ] && ! echo "$F1" | grep -q "$PP"; then
+    result picker-paused-in-app PASS "with the stand-in browser in front the photo picker's package was paused, and asking for a photo showed: $F1"
+  else result picker-paused-in-app FAIL "picker paused=$S1; asking for a photo showed: $F1"; fi
+  if [ "$S2" = false ] && echo "$F2" | grep -q "$PP"; then
+    result picker-released PASS "with the home screen in front the picker was released, and another app opened it ($F2)"
+  else result picker-released FAIL "picker paused=$S2 after leaving; another app asking showed: $F2"; fi
+  media_open user > /dev/null
+  H="$(find_scroll_info desc "pause picker $PA")"; home
+  if echo "$H" | grep -q "enabled=false" && echo "$H" | grep -q "checked=true"; then result picker-no-undo PASS "without the password the stand-in browser's picker box is ticked and greyed out"
+  else result picker-no-undo FAIL "its box without the password: ${H:-not found}"; fi
+  if [ -n "$DOCS" ]; then
+    media_open user > /dev/null
+    find_scroll_any desc "pause files picker" > /dev/null; sleep 0.5
+    media_save; home
+    sh_ am start -W -n "$PA/app.sgtest.TestActivity" > /dev/null 2>&1; sleep 4
+    DS="$(suspended_state "$DOCS")"
+    F3="$(pick_from "$PA" open_document files)"; home
+    if [ "$DS" = true ] && ! echo "$F3" | grep -q "$DOCS"; then result picker-files PASS "with the option on, the Files picker was paused too while the app was open ($F3)"
+    else result picker-files FAIL "Files picker paused=$DS; asking for a document showed: $F3"; fi
+  fi
+  media_open admin > /dev/null
+  find_scroll_any desc "pause picker $PA" > /dev/null; sleep 0.5
+  [ -n "$DOCS" ] && { find_scroll_any desc "pause files picker" > /dev/null; sleep 0.5; }
+  media_save; home
+  sh_ am start -W -n "$PA/app.sgtest.TestActivity" > /dev/null 2>&1; sleep 4
+  S3="$(suspended_state "$PP")"; D3="$( [ -n "$DOCS" ] && suspended_state "$DOCS")"
+  F4="$(pick_from "$PA" pick_images undone)"; home
+  if [ "$S3" = false ] && [ "${D3:-false}" = false ] && echo "$F4" | grep -q "$PP"; then
+    result picker-undo PASS "with the password both were undone: the app opened the photo picker again ($F4)"
+  else result picker-undo FAIL "picker paused=$S3, Files picker paused=${D3:-?}; asking showed: $F4"; fi
+fi
+
+# ============================================================================================
 # E9. Daily limits across a second restart, in a pop-up window, and at midnight (2.9.1). Last,
 # because it restarts with freeform windows switched on and moves the clock forward.
 # ============================================================================================
