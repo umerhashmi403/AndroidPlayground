@@ -557,6 +557,13 @@ final class Diagnostics {
             line(sb, "new apps hidden until installs unlock", String.join(", ", Installs.held(c)));
         });
 
+        section(sb, "Photos and videos blocked");
+        safe(sb, () -> {
+            line(sb, "apps", String.join(", ", Media.apps(c)));
+            for (String l : Media.report(c)) sb.append("  ").append(l).append('\n');
+            line(sb, "paused for All files access", String.join(", ", Media.paused(c)));
+        });
+
         section(sb, "Daily limits");
         safe(sb, () -> {
             line(sb, "limits", String.valueOf(Limits.limits(c)));

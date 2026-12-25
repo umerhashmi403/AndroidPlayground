@@ -62,6 +62,7 @@ public class GuardService extends AccessibilityService {
                 Gate.refreshUnlockWarnings(app);
                 Sites.check(app);
                 Installs.check(app, false);
+                Media.check(app);
                 Gate.checkAdmins(app);
                 if (Gate.inLockdown(app)) Gate.endCalls(app);
             });
@@ -83,6 +84,7 @@ public class GuardService extends AccessibilityService {
             adminChecks.execute(() -> {
                 Installs.check(app, true);
                 Sites.check(app); // a new browser is paused at once too
+                Media.apply(app); // a listed app put back is blocked at once
             });
         }
     };

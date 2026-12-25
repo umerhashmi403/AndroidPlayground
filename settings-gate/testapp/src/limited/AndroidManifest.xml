@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A plain app for the daily-limit tests: the blocker's services and receivers are removed, so it
-     shows up nowhere but the launcher. -->
+     shows up nowhere but the launcher. It asks for photos and videos for the 2.12 test. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- For the photos-and-videos test (2.12): permissions an app with a gallery would ask for. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application android:label="${limLabel}" tools:replace="android:label">
         <service android:name="app.sgtest.BlockerA11y" tools:node="remove" />
         <receiver android:name="app.sgtest.BlockerAdmin" tools:node="remove" />

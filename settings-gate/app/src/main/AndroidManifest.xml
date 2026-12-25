@@ -105,6 +105,12 @@
             android:exported="false"
             android:label="Blocked sites" />
 
+        <!-- Photos and videos: anyone can block an app's access; Admin options opens it to give access back. -->
+        <activity
+            android:name=".MediaActivity"
+            android:exported="false"
+            android:label="Photos and videos" />
+
         <activity
             android:name=".SetupActivity"
             android:exported="false"
