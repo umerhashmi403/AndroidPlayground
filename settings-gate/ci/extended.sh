@@ -280,13 +280,13 @@ else
       enter_password "$PW" admin
       for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
       focus | grep -q AdminActivity || { echo "Admin options didn't open ($(focus))"; return 1; }
+      # With the field in the top part of the screen, Save stays clear of the keyboard and the
+      # gesture bar.
+      field_to_top protectedList
       tap_node id "$PKG:id/protectedList" || { cp "$DUMP" "$OUT/protect-two.xml"; echo "list not found"; return 1; }
       sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 60)) > /dev/null
       sh_ input text "$BLOCKER,$SIDELOAD" > /dev/null; sleep 0.5
-      # The Save button can sit at the very bottom, under the gesture bar, where a tap doesn't reach
-      # the app: scroll it up first.
-      up_swipe
-      find_scroll "$PKG:id/saveProtected" || { cp "$DUMP" "$OUT/protect-two-nosave.xml"; echo "save not found"; return 1; }
+      tap_node id "$PKG:id/saveProtected" || find_scroll "$PKG:id/saveProtected" || { cp "$DUMP" "$OUT/protect-two-nosave.xml"; echo "save not found"; return 1; }
       sleep 2; dump && cp "$DUMP" "$OUT/protect-two-dialog.xml"
       # A tap that landed while the page was still scrolling saves nothing: no question, and the
       # status still lists only the first app. Tap Save again.

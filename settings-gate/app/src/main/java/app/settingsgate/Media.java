@@ -133,6 +133,7 @@ final class Media {
         DevicePolicyManager dpm = Gate.dpm(c);
         ComponentName admin = Gate.admin(c);
         List<String> protectedApps = Gate.protectedPackages(c);
+        PackageManager pm = c.getPackageManager();
         synchronized (Gate.class) {
             Set<String> listed = Gate.getSet(c, K_APPS);
             listed.removeAll(protectedApps);
@@ -141,12 +142,20 @@ final class Media {
             for (String p : listed) {
                 if (!Gate.isInstalled(c, p)) continue;
                 for (String perm : requested(c, p)) {
-                    if (dpm.getPermissionGrantState(admin, p, perm)
+                    // Some versions report "denied" from the policy flag alone, even after adb's shell
+                    // granted it past the policy, so the grant itself is checked too.
+                    boolean granted = pm.checkPermission(perm, p) == PackageManager.PERMISSION_GRANTED;
+                    if (!granted && dpm.getPermissionGrantState(admin, p, perm)
                             == DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED) continue;
                     Gate.step("deny " + perm + " " + p, () -> {
                         if (!dpm.setPermissionGrantState(admin, p, perm,
                                 DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED)) {
                             Log.w(Gate.TAG, "photos and videos: Android refused to deny " + perm + " for " + p);
+                        }
+                        if (pm.checkPermission(perm, p) == PackageManager.PERMISSION_GRANTED) {
+                            // Already "denied" by policy, so Android left the grant alone: clear and set again.
+                            dpm.setPermissionGrantState(admin, p, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT);
+                            dpm.setPermissionGrantState(admin, p, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED);
                         }
                     });
                 }
