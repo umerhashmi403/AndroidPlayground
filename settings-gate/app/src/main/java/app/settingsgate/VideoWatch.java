@@ -246,13 +246,15 @@ final class VideoWatch {
         for (Win w : windows) {
             VideoSense sense = senses.get(w.pkg);
             if (sense == null) senses.put(w.pkg, sense = new VideoSense());
-            double moving = VideoSense.changed(before, grid, mask(w, width, height, grid.length));
+            boolean[] mask = mask(w, width, height, grid.length);
+            double moving = VideoSense.changed(before, grid, mask);
             boolean u = before == null || Boolean.TRUE.equals(unclear.get(w.pkg));
+            double again = u ? 0 : sense.again(at, before, grid, mask);
             // A call, or the camera's own picture, isn't a video being watched.
             if (call || camera && !sound) moving = 0;
-            sense.reading(at, moving, sound && !call, u);
+            sense.reading(at, moving, again, sound && !call, u);
             if (moving >= 0.01) anyMoving = true;
-            note(w.pkg + "  moving " + Math.round(moving * 100) + "%" + (sound ? "  media sound" : "  no sound")
+            note(w.pkg + "  moving " + Math.round(moving * 100) + "%, again " + Math.round(again * 100) + "%" + (sound ? "  media sound" : "  no sound")
                     + (call ? "  call" : "") + (camera ? "  camera" : "") + (u ? "  (unclear: scrolling or just opened)" : "")
                     + "  counted " + sense.watchedMs() / 1000 + " s");
             if (sense.watchedMs() >= VideoRule.plan(service).allowedS * 1000L) {

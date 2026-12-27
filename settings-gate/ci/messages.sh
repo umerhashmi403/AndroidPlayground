@@ -35,9 +35,14 @@ sleep 10; chat 12; step video
 if [ -z "$(spot)" ]; then home; sleep 20; sh_ am force-stop $GM > /dev/null; chat 15; step video-again; fi
 P="$(spot)"; F0="$(focus)"; sh_ logcat -c > /dev/null 2>&1
 if [ -n "$P" ]; then
-  sh_ input tap $P > /dev/null; sleep 3; shot gm-tapped; F1="$(focus)"
-  T="$(gone_after $GM 40)"; shot gm-end; readings | grep $GM > "$OUT/readings-gm.txt"
-  result messages-player INFO "clip at $P ($F0), tapped: $F1; closed: ${T:+after ~$((T + 3)) s}${T:-no}; readings: $(tail -3 "$OUT/readings-gm.txt" | cut -c1-120 | tr '\n' ';')"
+  # The clip is 10 s long; some versions play it inside the chat, so it's started again until closed.
+  sh_ input tap $P > /dev/null; sleep 3; shot gm-tapped; F1="$(focus)"; T0=$(date +%s); T=""
+  for _ in 1 2 3; do
+    gone_after $GM 11 > /dev/null && { T=$(( $(date +%s) - T0 )); break; }
+    sh_ input tap $P > /dev/null
+  done
+  shot gm-end; readings | grep $GM > "$OUT/readings-gm.txt"
+  result messages-player INFO "clip at $P ($F0), tapped: $F1; closed: ${T:+after ~$((T + 3)) s}${T:-no}; readings: $(tail -3 "$OUT/readings-gm.txt" | cut -c1-140 | tr '\n' ';')"
   chat 6; in_front $GM && O=yes || O=no
   sleep 66; chat 6; sleep 14; in_front $GM && Q=yes || Q=no; shot gm-later
   result messages-after INFO "open again straight away: $O; after its minute, 14 s in the chat with the video's still picture: $Q"

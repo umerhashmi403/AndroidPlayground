@@ -198,6 +198,47 @@ public class VideoTest {
         assertEquals(0, s.watchedMs());
     }
 
+    /** Feeds 20 comparisons of a 36 x 80 screen, with sound; {@code draw} changes the picture. */
+    private static long screen(java.util.function.BiConsumer<Integer, int[]> draw) {
+        VideoSense s = new VideoSense();
+        int[] before = new int[36 * 80];
+        for (int i = 0; i < 20; i++) {
+            int[] after = before.clone();
+            draw.accept(i, after);
+            double moving = VideoSense.changed(before, after, null), again = s.again(i * 1500L, before, after, null);
+            s.reading(i * 1500L, moving, again, true, false);
+            before = after;
+        }
+        return s.watchedMs();
+    }
+
+    private static void fill(int[] grid, int x0, int x1, int y0, int y1, java.util.function.IntSupplier v) {
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) grid[y * 36 + x] = v.getAsInt();
+    }
+
+    @Test
+    public void aClipInsideAChatBubbleCounts() {
+        // Google Messages on Android 15 plays a clip in its bubble, about 6% of the screen, of which
+        // 1-4% of the screen changes between readings.
+        java.util.Random r = new java.util.Random(1);
+        long ms = screen((i, g) -> {
+            for (int y = 60; y < 70; y++) for (int x = 1; x < 19; x++) if (r.nextInt(100) < 45) g[y * 36 + x] = r.nextInt(256);
+        });
+        org.junit.Assert.assertTrue("counted " + ms, ms >= 20_000 && ms <= 28_500);
+    }
+
+    @Test
+    public void textArrivingWithMusicOnIsNotVideo() {
+        java.util.Random r = new java.util.Random(2);
+        // A new line of text at every reading, down the page.
+        assertEquals(0, screen((i, g) -> fill(g, 0, 36, 2 + 2 * i, 4 + 2 * i, () -> r.nextInt(256))));
+        // A music app's moving bars and progress line: small, however long they move.
+        assertEquals(0, screen((i, g) -> {
+            fill(g, 2, 6, 70, 74, () -> r.nextInt(256));
+            fill(g, i, i + 1, 76, 77, () -> 255);
+        }));
+    }
+
     @Test
     public void turningPagesIsNotVideo() {
         for (boolean music : new boolean[] {true, false}) {
