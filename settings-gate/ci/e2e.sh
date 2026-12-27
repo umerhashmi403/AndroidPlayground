@@ -8,6 +8,8 @@
 #             protected app without a device admin, daily limits (warning, screen off, restarts,
 #             split screen, pop-up, midnight; plain apps lima/limb/limc.apk from the sideload APK's
 #             folder), idle CPU (ci/extended.sh).
+#   video:    video blocking (2.14): plain apps play videos, music, lists; the timer's rules, a clock
+#             change, a restart; what real apps' players look like to it (ci/video.sh).
 #   upgrade:  set up with the old APK, then update in place (ci/upgrade.sh).
 #
 # adb is only the test's hands. Each attack is something a person can do from the screen:
@@ -275,7 +277,7 @@ say "install"
 if [ "$SCENARIO" = upgrade ] && [ -n "$OLD_APK" ]; then adb install -r "$OLD_APK" | tail -1; else adb install -r "$SG_APK" | tail -1; fi
 adb install -r -t "$BLOCKER_APK" | tail -1   # -t: test-only, so its admin can be removed below
 adb push "$SIDELOAD_APK" /data/local/tmp/sideload.apk > /dev/null
-if [ "$SCENARIO" = extended ]; then   # plain apps for the daily-limit tests, and a stand-in browser
+if [ "$SCENARIO" = extended ] || [ "$SCENARIO" = video ]; then   # plain apps for the daily-limit tests, and a stand-in browser
   for f in lima limb limc browser; do adb install -r "$(dirname "$SIDELOAD_APK")/$f.apk" | tail -1; done
 fi
 sh_ chmod 644 /data/local/tmp/sideload.apk
@@ -448,6 +450,7 @@ result permitted-accessibility INFO "$(cat "$OUT/.perm")"; rm -f "$OUT/.perm"
 
 if [ "$SCENARIO" = extended ]; then . "$HERE/extended.sh"; finish; fi
 if [ "$SCENARIO" = upgrade ]; then . "$HERE/upgrade.sh"; finish; fi
+if [ "$SCENARIO" = video ]; then . "$HERE/video.sh"; finish; fi
 
 # ---- 1. Settings stays usable while locked (2.8); tampering in it is punished ------------------
 settings_stays settings-opens -a android.settings.SETTINGS

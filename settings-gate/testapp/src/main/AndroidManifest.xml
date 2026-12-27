@@ -9,11 +9,23 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <application android:label="SG test blocker">
         <!-- Opens Android's photo picker or a document picker, like an app's "add photo" button. -->
         <activity android:name=".PickActivity" android:exported="true" />
+        <!-- An app's own video player, a still page, a list and background music (video blocking). -->
+        <activity
+            android:name=".VidActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:supportsPictureInPicture="true" />
+        <service
+            android:name=".ToneService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <activity android:name=".TestActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

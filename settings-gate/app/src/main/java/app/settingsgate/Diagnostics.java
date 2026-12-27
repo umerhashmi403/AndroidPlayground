@@ -557,6 +557,13 @@ final class Diagnostics {
             line(sb, "new apps hidden until installs unlock", String.join(", ", Installs.held(c)));
         });
 
+        section(sb, "Video blocking (2.14)");
+        safe(sb, () -> {
+            line(sb, "now", VideoRule.report(c));
+            sb.append("  latest readings while it ran (the share of the app's window that changed; pictures aren't kept):\n");
+            for (String l : VideoWatch.readings()) sb.append("  ").append(l).append('\n');
+        });
+
         section(sb, "Pickers (which app answers when an app asks for a photo)");
         safe(sb, () -> {
             PackageManager pm = c.getPackageManager();

@@ -111,6 +111,12 @@
             android:exported="false"
             android:label="Photos and videos" />
 
+        <!-- Video blocking: anyone can start it or make it stricter; Admin options opens it to loosen or cancel. -->
+        <activity
+            android:name=".VideoActivity"
+            android:exported="false"
+            android:label="Video blocking" />
+
         <activity
             android:name=".SetupActivity"
             android:exported="false"

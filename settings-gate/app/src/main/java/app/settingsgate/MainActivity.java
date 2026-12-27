@@ -106,6 +106,8 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, SitesActivity.class)));
         findViewById(R.id.media).setOnClickListener(v ->
                 startActivity(new Intent(this, MediaActivity.class)));
+        findViewById(R.id.video).setOnClickListener(v ->
+                startActivity(new Intent(this, VideoActivity.class)));
         findViewById(R.id.blockerStatus).setOnClickListener(v ->
                 startActivity(new Intent(this, StatusActivity.class)));
         releaseLockdown.setOnClickListener(v -> checkPassword(Action.RELEASE));

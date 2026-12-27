@@ -8,6 +8,10 @@ on:
       - 'settings-gate/**'
       - '.github/workflows/settings-gate.yml'
   workflow_dispatch:
+    inputs:
+      matrix:
+        description: 'JSON list of runs, e.g. [{"api":"36","scenario":"video","rep":1}] (empty: all)'
+        default: ''
 
 permissions:
   contents: write
@@ -73,20 +77,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { api: '37.0', scenario: main, rep: 1 }
-          - { api: '37.0', scenario: main, rep: 2 }
-          - { api: '36', scenario: main, rep: 1 }
-          - { api: '36', scenario: main, rep: 2 }
-          - { api: '35', scenario: main, rep: 1 }
-          - { api: '35', scenario: main, rep: 2 }
-          - { api: '37.0', scenario: adb-lock, rep: 1 }
-          - { api: '37.0', scenario: extended, rep: 1 }
-          - { api: '36', scenario: extended, rep: 1 }
-          - { api: '35', scenario: extended, rep: 1 }
-          - { api: '37.0', scenario: upgrade, rep: 1 }
-          - { api: '36', scenario: upgrade, rep: 1 }
-          - { api: '35', scenario: upgrade, rep: 1 }
+        # A run started by hand can name its own list (one scenario, say).
+        include: ${{ fromJSON(inputs.matrix || '[
+            {"api":"37.0","scenario":"main","rep":1},
+            {"api":"37.0","scenario":"main","rep":2},
+            {"api":"36","scenario":"main","rep":1},
+            {"api":"36","scenario":"main","rep":2},
+            {"api":"35","scenario":"main","rep":1},
+            {"api":"35","scenario":"main","rep":2},
+            {"api":"37.0","scenario":"adb-lock","rep":1},
+            {"api":"37.0","scenario":"extended","rep":1},
+            {"api":"36","scenario":"extended","rep":1},
+            {"api":"35","scenario":"extended","rep":1},
+            {"api":"37.0","scenario":"video","rep":1},
+            {"api":"36","scenario":"video","rep":1},
+            {"api":"35","scenario":"video","rep":1},
+            {"api":"37.0","scenario":"upgrade","rep":1},
+            {"api":"36","scenario":"upgrade","rep":1},
+            {"api":"35","scenario":"upgrade","rep":1}
+          ]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

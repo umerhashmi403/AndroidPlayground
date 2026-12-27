@@ -158,6 +158,12 @@ public class AdminActivity extends Activity {
             startActivity(new Intent(this, MediaActivity.class)
                     .putExtra(MediaActivity.EXTRA_ADMIN, true));
         });
+        // Video blocking with the password: loosening and cancelling too.
+        findViewById(R.id.adminVideo).setOnClickListener(v -> {
+            Gate.markAdminAuthorized();
+            startActivity(new Intent(this, VideoActivity.class)
+                    .putExtra(VideoActivity.EXTRA_ADMIN, true));
+        });
 
         // Reset protection
         EditText frp = findViewById(R.id.frpAccounts);
