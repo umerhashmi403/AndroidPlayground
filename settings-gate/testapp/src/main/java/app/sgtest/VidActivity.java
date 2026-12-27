@@ -8,6 +8,8 @@ import android.graphics.SurfaceTexture;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.util.Rational;
 import android.view.Gravity;
@@ -25,12 +27,13 @@ import android.widget.TextView;
 /**
  * An app with its own video player, for the video-blocking tests. Extra "mode":
  * video (extras "view": surface or texture, "clip": sound or silent, "size": full or small,
- * "pip": float when left), still (a page of text), list (a long page to scroll), music and
- * stopmusic (a sound playing in the background, like a music app).
+ * "pip": float when left), still (a page of text), list (a long page to scroll), pages (a new page
+ * every 5 seconds, all at once, like someone tapping through an app), music and stopmusic (a sound playing in the background, like a music app).
  */
 public class VidActivity extends Activity {
     private MediaPlayer player;
     private boolean pip;
+    private final Handler turn = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle b) {
@@ -48,6 +51,11 @@ public class VidActivity extends Activity {
     private void show(Intent i) {
         String mode = i.getStringExtra("mode");
         pip = i.getBooleanExtra("pip", false);
+        turn.removeCallbacksAndMessages(null);
+        if ("pages".equals(mode)) {
+            page(0);
+            return;
+        }
         if ("music".equals(mode) || "stopmusic".equals(mode)) {
             Intent tone = new Intent(this, ToneService.class);
             if ("music".equals(mode)) startForegroundService(tone);
@@ -78,6 +86,17 @@ public class VidActivity extends Activity {
         ScrollView s = new ScrollView(this);
         s.addView(lines);
         setContentView(s);
+    }
+
+    private void page(int n) {
+        TextView t = new TextView(this);
+        t.setText("Page " + n);
+        t.setTextSize(40);
+        t.setGravity(Gravity.CENTER);
+        t.setBackgroundColor(n % 2 == 0 ? Color.LTGRAY : Color.rgb(20, 60, 90));
+        t.setTextColor(n % 2 == 0 ? Color.BLACK : Color.WHITE);
+        setContentView(t);
+        turn.postDelayed(() -> page(n + 1), 5000);
     }
 
     private int clip(Intent i) {
@@ -157,6 +176,7 @@ public class VidActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        turn.removeCallbacksAndMessages(null);
         stop();
         super.onDestroy();
     }

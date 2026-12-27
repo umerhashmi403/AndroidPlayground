@@ -6,12 +6,16 @@ package app.settingsgate;
  * shrunken screenshots: a video keeps a good part of the window changing.
  *
  * With media sound playing a small moving part is enough (a video inside a page). Without sound it
- * takes a bigger one to start with, so that a small animation or a sticker doesn't count. Readings taken while
- * the person scrolls say nothing either way. Pure, so the unit tests can run it.
+ * takes a bigger one to start with, so that a small animation or a sticker doesn't count. Either way
+ * it has to keep moving: a page that changes at a tap moves once and is still again, and counts for
+ * nothing. Readings taken while the person scrolls say nothing either way. Pure, so the unit tests
+ * can run it.
  */
 final class VideoSense {
     /** Share of the window that must change between two readings. */
     static final double WITH_SOUND = 0.05, SILENT = 0.10;
+    /** It's a video once three readings within this long moved; those then count too. */
+    static final long START_MS = 5_000;
     /** A quiet scene: with sound still playing, video counts on for this long without movement. */
     static final long QUIET_MS = 6_000;
     /** A silent video may move less than SILENT now and then: this much, for this long. */
@@ -25,6 +29,9 @@ final class VideoSense {
     static final int CELL_CHANGE = 9;
 
     private long watched, lastAt = -1, lastMoving = -1, lastVideo = -1;
+    /** Whether it's been moving long enough to be a video; until then, the last two moving readings. */
+    private boolean started;
+    private long one = -1, oneStep, two = -1, twoStep;
 
     /** One reading. {@code unclear}: scrolling, or the window just opened or moved. */
     void reading(long at, double moving, boolean sound, boolean unclear) {
@@ -35,12 +42,25 @@ final class VideoSense {
             if (lastVideo >= 0) lastVideo += step; // neither counts nor runs down the reset
             return;
         }
-        boolean video = moving >= (sound ? WITH_SOUND : SILENT);
-        if (video) lastMoving = at;
-        else if (lastMoving >= 0) {
-            video = sound ? at - lastMoving <= QUIET_MS
-                    : moving >= SILENT_ON && at - lastMoving <= SILENT_QUIET_MS;
+        boolean moved = moving >= (sound ? WITH_SOUND : SILENT), video;
+        if (started) {
+            video = moved || (sound ? at - lastMoving <= QUIET_MS
+                    : moving >= SILENT_ON && at - lastMoving <= SILENT_QUIET_MS);
+            started = video;
+        } else {
+            video = moved && two >= 0 && at - two <= START_MS;
+            if (video) {
+                watched += oneStep + twoStep;
+                started = true;
+                one = two = -1;
+            } else if (moved) {
+                two = one;
+                twoStep = oneStep;
+                one = at;
+                oneStep = step;
+            }
         }
+        if (moved) lastMoving = at;
         if (video) {
             watched += step;
             lastVideo = at;
@@ -56,7 +76,8 @@ final class VideoSense {
 
     void reset() {
         watched = 0;
-        lastAt = lastMoving = lastVideo = -1;
+        lastAt = lastMoving = lastVideo = one = two = -1;
+        started = false;
     }
 
     /**

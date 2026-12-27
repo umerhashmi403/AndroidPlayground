@@ -199,6 +199,20 @@ public class VideoTest {
     }
 
     @Test
+    public void turningPagesIsNotVideo() {
+        for (boolean music : new boolean[] {true, false}) {
+            VideoSense s = new VideoSense();
+            double[] page = {0.60, 0.0, 0.01, 0.0};           // a new page every 6 s
+            double[] slow = {0.40, 0.25, 0.0, 0.0};           // one that loads in two steps
+            for (int i = 0; i < 200; i++) s.reading(i * 1500L, page[i % 4], music, false);
+            assertEquals(0, s.watchedMs());
+            s = new VideoSense();
+            for (int i = 0; i < 200; i++) s.reading(i * 1500L, slow[i % 4], music, false);
+            assertEquals(0, s.watchedMs());
+        }
+    }
+
+    @Test
     public void scrollingDoesNotCount() {
         VideoSense s = new VideoSense();
         watch(s, 0, 40, 0.9, true, true);

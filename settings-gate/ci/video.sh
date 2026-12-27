@@ -55,6 +55,13 @@ save_video() { # taps Save; a dialog (without the password) is read into DLG and
 }
 readings() { timeout 20 adb logcat -d -v time -s SettingsGate:I 2> /dev/null | grep -E ' video: ' | sed -E 's/^([^ ]+ [^ ]+) .*video: /\1 /' ; }
 last_reading() { readings | grep "$1" | tail -1 | cut -c1-160; }
+put_clip() { # the test clip in the phone's Movies folder: ID, URI
+  CLIP="$HERE/../testapp/src/main/res/raw/clip_sound.mp4"
+  adb push "$CLIP" /sdcard/Movies/sgclip.mp4 > /dev/null 2>&1
+  sh_ content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1; sleep 4
+  ID="$(sh_ "content query --uri content://media/external/video/media --projection _id:_display_name" | grep sgclip | grep -oE '_id=[0-9]+' | cut -d= -f2 | head -1)"
+  URI="content://media/external/video/media/$ID"
+}
 
 say "V0: diagnostics mode on, so the readings reach the log"
 open_app; tap_scroll id "$PKG:id/blockerStatus" > /dev/null; sleep 1.5
@@ -73,6 +80,10 @@ for b in limits sites media video blockerStatus; do
   shot "top-$b"
 done
 home
+if [ "$SCENARIO" = messages ]; then   # only Google Messages' own player, in less time
+  video_open user; fill videoStartIn 0; fill videoLasts 90; fill videoAllowed 10; fill videoClosedFor 1; tick every; save_video user messages; status; home
+  put_clip; . "$HERE/messages.sh"; return
+fi
 if [ -z "$BAD" ]; then result screens-top PASS "$SEEN"; else result screens-top FAIL "hidden behind the title bar:$BAD ($SEEN)"; fi
 
 say "V1: without anything planned a video plays on"
@@ -107,6 +118,10 @@ R="$(last_reading $VA)"
 if in_front $VA && echo "$R" | grep -q "media sound"; then result video-music PASS "music from another app over a still page for 35 s: stayed open ($R)"
 elif in_front $VA; then result video-music INFO "stayed open, but no media sound was seen ($R)"
 else result video-music FAIL "now $(focus); $R"; fi
+vid $VA --es mode pages; sleep 50
+R="$(last_reading $VA)"; J="$(readings | grep $VA | tail -28 | grep -cE 'moving [1-9][0-9]+%')"
+if in_front $VA && [ "$J" -ge 4 ]; then result video-pages PASS "a page changing at once every 5 s for 50 s with music on: stayed open ($J changes seen; $R)"
+else result video-pages FAIL "now $(focus); $J changes seen; $(readings | grep $VA | tail -12 | cut -c7-120 | tr '\n' ';')"; fi
 vid $VA --es mode list; sleep 2
 for _ in $(seq 1 22); do sh_ input swipe $((SW / 2)) $((SH * 7 / 10)) $((SW / 2)) $((SH * 3 / 10)) 250 > /dev/null; sleep 0.6; done
 R="$(last_reading $VA)"
@@ -201,11 +216,7 @@ else result video-every-app FAIL "still playing after 60 s; $(last_reading $VC)"
 # ---- real apps: information only -----------------------------------------------------------------
 say "V12: real apps"
 sleep 5; readings > "$OUT/readings-3.txt"
-CLIP="$HERE/../testapp/src/main/res/raw/clip_sound.mp4"
-adb push "$CLIP" /sdcard/Movies/sgclip.mp4 > /dev/null 2>&1
-sh_ content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1; sleep 4
-ID="$(sh_ "content query --uri content://media/external/video/media --projection _id:_display_name" | grep sgclip | grep -oE '_id=[0-9]+' | cut -d= -f2 | head -1)"
-URI="content://media/external/video/media/$ID"
+put_clip
 real() { # name pkg start-args...: opens it, watches 45 s, reports what happened
   local name="$1" p="$2" t; shift 2
   installed "$p" || { result "real-$name" INFO "$p isn't on this image"; return; }
@@ -221,28 +232,7 @@ result real-clip INFO "clip in the media store: ${ID:-not found}"
 if [ -n "$ID" ]; then
   real photos com.google.android.apps.photos -a android.intent.action.VIEW -d "$URI" -t video/mp4 -p com.google.android.apps.photos --grant-read-uri-permission
   real messages-share com.google.android.apps.messaging -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "$URI" -p com.google.android.apps.messaging --grant-read-uri-permission
-  # Google Messages' own player, the way a person gets to it: attach the clip through the Files
-  # picker, then tap it. Every step's screen is kept, since the app changes often.
-  GM=com.google.android.apps.messaging
-  step_dump() { dump > /dev/null; cp "$DUMP" "$OUT/gm-$1.xml" 2> /dev/null; shot "gm-$1"; }
-  sh_ am start -a android.intent.action.SENDTO -d "sms:5551234567" -p $GM > /dev/null; sleep 6; step_dump chat
-  tap_node desc '(show attach content.*|.*attach.*content.*|.*more attach.*)' > /dev/null; sleep 3; step_dump attach
-  tap_node any '(files?|documents?|attach files?)' --up > /dev/null; sleep 4; step_dump files
-  tap_node any '(sgclip.*)' --up > /dev/null || { tap_node any '(videos?)' --up > /dev/null; sleep 2; tap_node any '(sgclip.*)' --up > /dev/null; }
-  sleep 5; step_dump attached
-  F0="$(focus)"
-  tap_node desc '(.*(video|attachment|preview|sgclip).*)' --clickable > /dev/null || tap_node any '(.*(video|sgclip|0:1).*)' --up > /dev/null
-  sleep 1; F1="$(focus)"; sh_ logcat -c > /dev/null 2>&1; T="$(gone_after $GM 40)"; shot gm-playing-end
-  readings | grep $GM > "$OUT/readings-real-gm-draft.txt"
-  result real-messages-draft INFO "attached through Files ($F0), tapped the clip ($F1): closed after ${T:-no} s; readings: $(sort -t' ' -k5 "$OUT/readings-real-gm-draft.txt" | tail -2 | cut -c1-120 | tr '\n' ';')"
-  home; sleep 66
-  sh_ am start -a android.intent.action.SENDTO -d "sms:5551234567" -p $GM > /dev/null; sleep 5; step_dump back
-  tap_node desc '(send.*(sms|mms|message|encrypted).*|send)' --clickable > /dev/null; sleep 6; step_dump sent
-  tap_node desc '(.*(video|play).*)' --clickable > /dev/null || tap_node any '(.*(video|play|0:1).*)' --up > /dev/null
-  sleep 1; F1="$(focus)"; sh_ logcat -c > /dev/null 2>&1; T="$(gone_after $GM 40)"; shot gm-sent-end
-  readings | grep $GM > "$OUT/readings-real-gm-sent.txt"
-  result real-messages-sent INFO "sent it, tapped it in the chat ($F1): closed after ${T:-no} s; readings: $(tail -2 "$OUT/readings-real-gm-sent.txt" | cut -c1-120 | tr '\n' ';')"
-  home
+  . "$HERE/messages.sh"
 fi
 ( cd "$HERE/../testapp/src/main/res/raw" && printf '<html><body style="margin:0"><h1>Video page</h1><video src="clip_silent.mp4" autoplay muted loop playsinline controls style="width:100%%"></video><p>text</p></body></html>' > /tmp/v.html && cp clip_silent.mp4 /tmp/clip_silent.mp4; cd /tmp && exec python3 -m http.server 8931 > /dev/null 2>&1 ) & SRV=$!
 sh_ "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" > /dev/null 2>&1
