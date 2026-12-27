@@ -14,7 +14,7 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: settings-gate-${{ github.ref }}
@@ -154,24 +154,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: results-*
           path: downloaded
-      - name: Push results to the settings-gate-ci-results branch
+      - name: Results on the run's summary page (screens and logs are in the artifacts)
         run: |
           shopt -s nullglob
-          mkdir -p out
-          cp -r downloaded/* out/ 2>/dev/null || true
-          rm -rf out/apks
           {
-            echo "run ${{ github.run_number }} for ${{ github.sha }}"
-            echo "build=${{ needs.build.result }} emulator=${{ needs.emulator.result }}"
-            for f in out/results-api-*/*/results.txt; do echo "== $f"; cat "$f"; done
-          } > out/SUMMARY.txt
-          cat out/SUMMARY.txt
-          cd out
-          git init -q
-          git checkout -q -b settings-gate-ci-results
-          git config user.name "settings-gate CI"
-          git config user.email "ci@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Settings Gate CI results run ${{ github.run_number }} (${{ github.sha }})"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" settings-gate-ci-results
+            echo "build: ${{ needs.build.result }}, emulator: ${{ needs.emulator.result }}"
+            for d in downloaded/results-api-*; do
+              f="$(find "$d" -name results.txt | head -1)"
+              [ -n "$f" ] || continue
+              echo; echo "### ${d#downloaded/results-api-}: $(grep -c '| PASS |' "$f") passed, $(grep -c '| FAIL |' "$f") failed"
+              echo; echo '```'; grep '| FAIL |' "$f" | cut -c1-300 || true; echo '```'
+              echo '<details><summary>all checks</summary>'; echo; echo '```'; cut -c1-300 "$f"; echo '```'; echo '</details>'
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
