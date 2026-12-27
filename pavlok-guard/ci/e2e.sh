@@ -51,6 +51,7 @@ dump() {
 find_node() { python3 "$HERE/ui.py" "$DUMP" "$@"; }
 seen() { dump && find_node any "$1" > /dev/null; }
 wait_seen() { for _ in $(seq 1 "$2"); do seen "$1" && return 0; sleep 1; done; return 1; }
+MODE=any
 tap() { # regex; scrolls down, then up, to find it
   local hit way
   for way in 0 d d d d d u u u u u u u; do
@@ -58,7 +59,7 @@ tap() { # regex; scrolls down, then up, to find it
     [ "$way" = u ] && sh_ input swipe $((SW / 2)) $((SH * 2 / 5)) $((SW / 2)) $((SH * 3 / 4)) 400 > /dev/null
     [ "$way" = 0 ] || sleep 0.8
     dump || continue
-    if hit="$(find_node any "$1")"; then
+    if hit="$(find_node "$MODE" "$1")"; then
       set -- "$1" $hit; sh_ input tap "$2" "$3" > /dev/null; sleep 0.8; return 0
     fi
   done
@@ -66,7 +67,8 @@ tap() { # regex; scrolls down, then up, to find it
 }
 hide_ime() { sh_ dumpsys input_method | grep -qE 'mInputShown=true' && sh_ input keyevent KEYCODE_ESCAPE > /dev/null; sleep 0.5; }
 fill() { # field-label text
-  tap "$1" || return 1
+  # By description: the label above the field has the same words as its text.
+  MODE=desc; tap "$1" || { MODE=any; return 1; }; MODE=any
   sh_ input keyevent KEYCODE_MOVE_END > /dev/null
   sh_ input keyevent 67 67 67 67 67 67 > /dev/null
   sh_ input text "$2" > /dev/null; sleep 0.3; hide_ime
@@ -116,7 +118,8 @@ mark
 bash "$HERE/../setup/setup.sh" "$APK" > "$OUT/setup.txt" 2>&1
 cat "$OUT/setup.txt"
 check setup-script "the real setup script finished" grep -q '^Done' "$OUT/setup.txt"
-check device-owner "$(sh_ dpm list-owners | tail -1)" bash -c "adb shell dpm list-owners | grep -q $PKG"
+check device-owner "Android says so" bash -c "adb shell dumpsys device_policy | grep -q 'admin=ComponentInfo{$PKG/'"
+check setup-again "running the setup script twice is harmless" bash -c "bash '$HERE/../setup/setup.sh' '$APK' | grep -q '^Done'"
 sh_ am broadcast -n "$PKG/.DebugReceiver" --ei keepAdb 1 > /dev/null
 check starts "service running" wait_log 'Started' 20
 sleep 2; shot home
@@ -151,7 +154,8 @@ fi
 # ------------------------------------------------------------------------------------- timed lock
 cfg "{\"rules\":[$ALWAYS],\"exitMin\":1}"
 open_app; tap "Lock for a set time"
-fill "Lock for … minutes" 7
+LOCK_MIN=7; [ "$BT" = yes ] && LOCK_MIN=11 # long enough for every check up to the restart
+fill "Lock for … minutes" "$LOCK_MIN"
 shot lock-form
 tap "Set the lock"; mark; LOCKED_AT=$SECONDS; [ "$BT" = yes ] && wmark
 tap "LOCK|Lock"
@@ -213,7 +217,7 @@ else
 fi
 
 # ----------------------------------------------------------------------------------- lock runs out
-LEFT=$((7 * 60 - (SECONDS - LOCKED_AT))); say "$LEFT s of the lock left"
+LEFT=$((LOCK_MIN * 60 - (SECONDS - LOCKED_AT))); say "$LEFT s of the lock left"
 [ "$LEFT" -gt 25 ] && { sleep $((LEFT - 20)); check still-locked "locked until the end" is_locked; }
 check lock-ends "released when the time is up" wait_unlocked 60
 sleep 3

@@ -83,7 +83,7 @@ final class Ui {
         b.setTextSize(16);
         b.setMinHeight(dp(50));
         b.setTextColor(color(strong ? R.color.bg : R.color.text));
-        b.setBackgroundTintList(ColorStateList.valueOf(color(strong ? R.color.accent : R.color.card)));
+        b.setBackgroundTintList(ColorStateList.valueOf(color(strong ? R.color.accent : in == root ? R.color.card : R.color.inner)));
         b.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams p = wide();
         p.topMargin = dp(8);

@@ -21,7 +21,7 @@ say "Installing"
 "$ADB" install -r "$APK" || die "the install failed"
 
 say "Making it the device owner"
-if "$ADB" shell dpm list-owners 2>/dev/null | grep -q "$PKG"; then
+if "$ADB" shell dumpsys device_policy | grep -q "admin=ComponentInfo{$PKG/"; then
   echo "Already the device owner"
 else
   OUT="$("$ADB" shell dpm set-device-owner "$PKG/.AdminReceiver" 2>&1 | tr -d '\r')"

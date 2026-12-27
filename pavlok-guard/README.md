@@ -25,7 +25,7 @@ aren't needed. It only ever sends beeps; it has no code for the Pavlok's shock.
 - **Reconnects by itself.** Holding the watch's button makes it forget the phone. Android keeps its own half of
   the pairing and would fail to connect forever; Pavlok Guard notices the refusals, throws that half away and pairs
   again, pressing *Pair* on Android's question if it appears.
-- **If the watch can't beep, the phone does**, at full volume. During a timed lock, the watch being out of reach for
+- **If the watch can't beep, the phone does**, at full volume (never during a call). During a timed lock, the watch being out of reach for
   5 minutes counts as a broken rule.
 - **Timed lock:** start in *x* minutes, last *y* minutes. It can be extended, never shortened.
 - **Admin password:** once set, every change needs it, and it unlocks changes for 10 minutes. You choose per timed

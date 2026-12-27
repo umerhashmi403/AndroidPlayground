@@ -282,7 +282,7 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        v.text("Unlocks everything " + min + " minutes after you hold it. No password needed.", 13, R.color.dim);
+        v.text("Unlocks everything " + min + " min after you hold it. No password needed.", 13, R.color.dim);
     }
 
     // ------------------------------------------------------------------------------------- blocksets

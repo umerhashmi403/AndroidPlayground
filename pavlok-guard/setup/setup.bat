@@ -23,7 +23,7 @@ if errorlevel 1 (
 )
 
 echo == Making it the device owner
-adb shell dpm list-owners | find "%PKG%" >nul
+adb shell dumpsys device_policy | find "admin=ComponentInfo{%PKG%/" >nul
 if not errorlevel 1 goto grants
 adb shell dpm set-device-owner %PKG%/.AdminReceiver | find "Success"
 if errorlevel 1 (

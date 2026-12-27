@@ -17,6 +17,7 @@ final class Siren {
         stop();
         try {
             AudioManager am = ctx.getSystemService(AudioManager.class);
+            if (am.getMode() == AudioManager.MODE_IN_CALL) return; // Never over a call; it may be an emergency.
             am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
             tone = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
         } catch (RuntimeException e) {

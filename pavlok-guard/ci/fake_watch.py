@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESCCM
 NAME = "Pavlok-3-TEST"
 WATCH, BUTTON = "C0:DE:C0:DE:00:01", "C0:DE:C0:DE:00:02"
 KEY = bytes.fromhex("231d39c1d7cc1ab1aee224cd096db932")
-TRANSPORT = "android-netsim:_:_,name={}"
+TRANSPORT = "android-netsim:name={}"
 
 
 def say(*a):
