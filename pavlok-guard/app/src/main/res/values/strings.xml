@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pavlok Guard</string>
+    <string name="pair_helper">Pavlok Guard pairing helper</string>
+    <string name="pair_helper_about">Presses Pair when Android asks about your Pavlok, so the watch reconnects by itself after its pairing is reset.</string>
+</resources>
