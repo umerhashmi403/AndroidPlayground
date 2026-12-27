@@ -1,0 +1,183 @@
+package app.sgtest;
+
+import android.app.Activity;
+import android.app.PictureInPictureParams;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.SurfaceTexture;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.util.Rational;
+import android.view.Gravity;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/**
+ * An app with its own video player, for the video-blocking tests. Extra "mode":
+ * video (extras "view": surface or texture, "clip": sound or silent, "size": full or small,
+ * "pip": float when left), still (a page of text), list (a long page to scroll), pages (a new page
+ * every 5 seconds, all at once, like someone tapping through an app), music and stopmusic (a sound playing in the background, like a music app).
+ */
+public class VidActivity extends Activity {
+    private MediaPlayer player;
+    private boolean pip;
+    private final Handler turn = new Handler(Looper.getMainLooper());
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        show(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        stop();
+        show(i);
+    }
+
+    private void show(Intent i) {
+        String mode = i.getStringExtra("mode");
+        pip = i.getBooleanExtra("pip", false);
+        turn.removeCallbacksAndMessages(null);
+        if ("pages".equals(mode)) {
+            page(0);
+            return;
+        }
+        if ("music".equals(mode) || "stopmusic".equals(mode)) {
+            Intent tone = new Intent(this, ToneService.class);
+            if ("music".equals(mode)) startForegroundService(tone);
+            else stopService(tone);
+        }
+        if ("video".equals(mode)) {
+            boolean small = "small".equals(i.getStringExtra("size"));
+            FrameLayout page = new FrameLayout(this);
+            page.setBackgroundColor(Color.WHITE);
+            View v = "texture".equals(i.getStringExtra("view")) ? texture(i) : surface(i);
+            page.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    small ? getResources().getDisplayMetrics().heightPixels / 5 : ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            setContentView(page);
+            return;
+        }
+        LinearLayout lines = new LinearLayout(this);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        int n = "list".equals(mode) ? 600 : 12;
+        for (int k = 0; k < n; k++) {
+            TextView t = new TextView(this);
+            t.setText("Line " + k + " of a page with nothing moving on it");
+            t.setTextSize(20);
+            t.setPadding(40, 30, 40, 30);
+            t.setBackgroundColor(k % 3 == 0 ? Color.DKGRAY : Color.WHITE);
+            t.setTextColor(k % 3 == 0 ? Color.WHITE : Color.BLACK);
+            lines.addView(t);
+        }
+        ScrollView s = new ScrollView(this);
+        s.addView(lines);
+        setContentView(s);
+    }
+
+    private void page(int n) {
+        TextView t = new TextView(this);
+        t.setText("Page " + n);
+        t.setTextSize(40);
+        t.setGravity(Gravity.CENTER);
+        t.setBackgroundColor(n % 2 == 0 ? Color.LTGRAY : Color.rgb(20, 60, 90));
+        t.setTextColor(n % 2 == 0 ? Color.BLACK : Color.WHITE);
+        setContentView(t);
+        turn.postDelayed(() -> page(n + 1), 5000);
+    }
+
+    private int clip(Intent i) {
+        return "silent".equals(i.getStringExtra("clip")) ? R.raw.clip_silent : R.raw.clip_sound;
+    }
+
+    private View surface(Intent i) {
+        SurfaceView v = new SurfaceView(this);
+        v.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder h) {
+                play(clip(i), h.getSurface());
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) {
+            }
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder h) {
+                stop();
+            }
+        });
+        return v;
+    }
+
+    private View texture(Intent i) {
+        TextureView v = new TextureView(this);
+        v.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) {
+                play(clip(i), new Surface(t));
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) {
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture t) {
+                stop();
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture t) {
+            }
+        });
+        return v;
+    }
+
+    private void play(int raw, Surface s) {
+        stop();
+        try {
+            player = MediaPlayer.create(this, raw, new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(), 0);
+            player.setSurface(s);
+            player.setLooping(true);
+            player.start();
+            Log.i("SGTest", "video playing");
+        } catch (RuntimeException e) {
+            Log.w("SGTest", "video failed", e);
+        }
+    }
+
+    private void stop() {
+        if (player != null) {
+            player.release();
+            player = null;
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        if (pip) enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9)).build());
+    }
+
+    @Override
+    protected void onDestroy() {
+        turn.removeCallbacksAndMessages(null);
+        stop();
+        super.onDestroy();
+    }
+}

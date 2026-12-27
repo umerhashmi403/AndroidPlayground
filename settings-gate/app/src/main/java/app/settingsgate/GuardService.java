@@ -63,6 +63,7 @@ public class GuardService extends AccessibilityService {
                 Sites.check(app);
                 Installs.check(app, false);
                 Media.check(app);
+                VideoRule.tick(app);
                 if (Pickers.onScreen(app, onScreen)) handler.post(GuardService.this::closePicker);
                 Gate.checkAdmins(app);
                 if (Gate.inLockdown(app)) Gate.endCalls(app);
@@ -70,12 +71,15 @@ public class GuardService extends AccessibilityService {
             // An out-of-time app that survived its close (a slow start can swallow the Back
             // press and then send no further event) is closed here.
             checkActiveWindow();
+            if (video != null) video.poke();
             // Every second while a restore session is open, so the restart follows the last
             // switch almost at once; every 3 seconds otherwise.
             handler.postDelayed(this, Gate.restoreSessionActive(getApplicationContext()) ? 1000 : 3000);
         }
     };
     private long lastToast;
+    /** Notices videos while video blocking runs (2.14). */
+    private VideoWatch video;
     /** A new app while app installs are locked is hidden at once (2.11), not at the next look. */
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override
@@ -106,6 +110,7 @@ public class GuardService extends AccessibilityService {
         getContentResolver().registerContentObserver(
                 Settings.Secure.getUriFor(Settings.Secure.ACCESSIBILITY_ENABLED), false, observer);
         instance = this;
+        if (video == null) video = new VideoWatch(this, handler, this::checkActiveWindow);
         if (!packagesRegistered) {
             IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
             f.addDataScheme("package");
@@ -145,6 +150,11 @@ public class GuardService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            // Asked for only while video blocking is looking.
+            if (video != null && event.getPackageName() != null) video.scrolled(event.getPackageName().toString());
+            return;
+        }
         long now = SystemClock.uptimeMillis();
         if (now - lastAdminCheck > 700) {
             // Switching off a device admin ends on a Settings screen change, so window changes
@@ -172,6 +182,7 @@ public class GuardService extends AccessibilityService {
         // Photo picker paused while chosen apps are open (2.13): look once the screen settles.
         handler.removeCallbacks(pickerCheck);
         handler.postDelayed(pickerCheck, 150);
+        if (video != null) video.poke();
     }
 
     private final Runnable pickerCheck = () -> {
@@ -194,9 +205,9 @@ public class GuardService extends AccessibilityService {
         Log.i(Gate.TAG, "watchdog closed the photo picker");
     }
 
-    /** Closed on sight: apps out of time today (Settings is never closed). */
+    /** Closed on sight: apps out of time today, or closed for playing a video (Settings is never closed). */
     private boolean isBlocked(String pkg) {
-        return Limits.isBlocked(pkg);
+        return Limits.isBlocked(pkg) || VideoRule.isClosed(pkg);
     }
 
     /** Packages with an app window on screen (split screen, pop-up view and PiP included). */
@@ -258,7 +269,14 @@ public class GuardService extends AccessibilityService {
                 AccessibilityNodeInfo r = w.getRoot();
                 if (r != null && r.getPackageName() != null
                         && isBlocked(r.getPackageName().toString())) {
-                    return r.getPackageName().toString();
+                    final String p = r.getPackageName().toString();
+                    if (w.isInPictureInPictureMode() && !Limits.isBlocked(p)) {
+                        // Back and Home don't reach a floating window.
+                        final Context app = getApplicationContext();
+                        adminChecks.execute(() -> VideoRule.endFloating(app, p));
+                        continue;
+                    }
+                    return p;
                 }
             }
         } catch (RuntimeException ignored) {
@@ -304,12 +322,13 @@ public class GuardService extends AccessibilityService {
         }, 120);
         if (now - lastToast > 4000) {
             lastToast = now;
-            Toast.makeText(this, Limits.label(this, pkg) + ": time's up for today",
-                    Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Limits.isBlocked(pkg) ? Limits.label(this, pkg) + ": time's up for today"
+                    : VideoRule.closedMessage(this, pkg), Toast.LENGTH_SHORT).show();
         }
         // Look again shortly: a screen that was still starting may only appear after the Back.
         for (long d : RECHECK_MS) handler.postDelayed(recheck, d);
-        Log.i(Gate.TAG, "watchdog closed an out-of-time app");
+        Log.i(Gate.TAG, Limits.isBlocked(pkg) ? "watchdog closed an out-of-time app"
+                : "watchdog closed " + pkg + " for playing a video");
     }
 
     private static final long[] RECHECK_MS = {700, 1500, 3000, 6000};
@@ -331,6 +350,8 @@ public class GuardService extends AccessibilityService {
         if (instance == this) instance = null;
         handler.removeCallbacks(adminPoll);
         handler.removeCallbacks(pickerCheck);
+        if (video != null) video.stop();
+        video = null;
         adminChecks.shutdown();
         if (observer != null) getContentResolver().unregisterContentObserver(observer);
         if (packagesRegistered) {

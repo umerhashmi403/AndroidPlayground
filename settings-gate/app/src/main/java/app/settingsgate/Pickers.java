@@ -123,6 +123,18 @@ final class Pickers {
         return cachedPickers;
     }
 
+    /** The photo picker and the Files picker, paused or not (video blocking can cover them, 2.14). */
+    static Set<String> installedPickers(Context c) {
+        Set<String> out = new LinkedHashSet<>();
+        for (Intent i : new Intent[] {new Intent("android.provider.action.PICK_IMAGES"),
+                new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE)}) {
+            String p = resolve(c, i);
+            if (p != null) out.add(p);
+        }
+        out.removeAll(IGNORED);
+        return out;
+    }
+
     private static String resolve(Context c, Intent i) {
         try {
             ResolveInfo ri = c.getPackageManager().resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);

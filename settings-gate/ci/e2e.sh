@@ -8,6 +8,9 @@
 #             protected app without a device admin, daily limits (warning, screen off, restarts,
 #             split screen, pop-up, midnight; plain apps lima/limb/limc.apk from the sideload APK's
 #             folder), idle CPU (ci/extended.sh).
+#   video:    video blocking (2.14): plain apps play videos, music, lists; the timer's rules, a clock
+#             change, a restart; what real apps' players look like to it (ci/video.sh).
+#   messages: only the last part of that: Google Messages' own player (ci/messages.sh).
 #   upgrade:  set up with the old APK, then update in place (ci/upgrade.sh).
 #
 # adb is only the test's hands. Each attack is something a person can do from the screen:
@@ -70,6 +73,7 @@ tap_scroll() { # scrolls down looking for it, then back up
   return 1
 }
 node_attr() { dump > /dev/null && find_node "$@"; }
+guard_caps() { sh_ dumpsys accessibility | grep 'label=Settings Gate watchdog' | grep -oE ' capabilities=[0-9]+' | head -1 | cut -d= -f2; }
 hide_ime() {
   if sh_ dumpsys input_method | grep -qE 'mInputShown=true|mIsInputViewShown=true|isInputViewShown=true'; then back; fi
 }
@@ -275,7 +279,7 @@ say "install"
 if [ "$SCENARIO" = upgrade ] && [ -n "$OLD_APK" ]; then adb install -r "$OLD_APK" | tail -1; else adb install -r "$SG_APK" | tail -1; fi
 adb install -r -t "$BLOCKER_APK" | tail -1   # -t: test-only, so its admin can be removed below
 adb push "$SIDELOAD_APK" /data/local/tmp/sideload.apk > /dev/null
-if [ "$SCENARIO" = extended ]; then   # plain apps for the daily-limit tests, and a stand-in browser
+if [ "$SCENARIO" = extended ] || [ "$SCENARIO" = video ] || [ "$SCENARIO" = messages ]; then   # plain apps for the daily-limit tests, and a stand-in browser
   for f in lima limb limc browser; do adb install -r "$(dirname "$SIDELOAD_APK")/$f.apk" | tail -1; done
 fi
 sh_ chmod 644 /data/local/tmp/sideload.apk
@@ -430,6 +434,12 @@ done
 if [ -z "$MISS" ]; then result watch-list PASS "expected by default: accessibility, device admin, overlay, usage access, notification access, alarms, modify system settings, not paused, unrestricted battery, keep permissions if unused, runtime permissions"
 else result watch-list FAIL "missing from the watched list: $MISS"; fi
 pick_ld_app
+# Setting the password switches the watchdog on for the first time; until 2.14 that counted as
+# switching it off, and a fresh setup began in a lockdown.
+if [ "$SCENARIO" != upgrade ]; then
+  if in_lockdown; then result setup-no-lockdown FAIL "a lockdown was already on right after setup"; release_lockdown
+  else result setup-no-lockdown PASS "no lockdown after setting the password and protecting the blocker"; fi
+fi
 
 restrictions
 for r in no_debugging_features no_safe_boot no_factory_reset no_add_user no_add_managed_profile \
@@ -448,6 +458,7 @@ result permitted-accessibility INFO "$(cat "$OUT/.perm")"; rm -f "$OUT/.perm"
 
 if [ "$SCENARIO" = extended ]; then . "$HERE/extended.sh"; finish; fi
 if [ "$SCENARIO" = upgrade ]; then . "$HERE/upgrade.sh"; finish; fi
+if [ "$SCENARIO" = video ] || [ "$SCENARIO" = messages ]; then . "$HERE/video.sh"; finish; fi
 
 # ---- 1. Settings stays usable while locked (2.8); tampering in it is punished ------------------
 settings_stays settings-opens -a android.settings.SETTINGS

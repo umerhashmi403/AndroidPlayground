@@ -1,4 +1,4 @@
-# Settings Gate 2.13.0
+# Settings Gate 2.14.0
 
 A device-owner app for Android 10–17 (built for a Samsung Galaxy S24 FE, SM-S721U1). It replaces Family Link's
 install approvals and punishes tampering with your blocker apps:
@@ -85,6 +85,13 @@ install approvals and punishes tampering with your blocker apps:
   another app comes forward the picker works again, for every app. The Files picker can be paused
   the same way (an option, off by default). Anyone can add an app or switch the option on; undoing
   either needs the password.
+- **Video blocking (2.14, Android 11 and later).** Closes an app that plays video, whatever player it
+  uses: a messaging app's own player, a browser, a gallery. You set a plan: it *starts in* so long,
+  *lasts* so long, covers the apps you tick (or every app), allows so many seconds of video, then
+  closes the app and keeps it closed for so many minutes. **Anyone can start a plan. Once saved it
+  can only get stricter without the password**: start sooner, last longer, allow less video, close
+  for longer, cover more apps. Loosening or cancelling needs the password. Starting sooner doesn't
+  end it sooner. Notifications from a closed app still arrive.
 
 The password unlocks **Settings** (the tamper checks, the date and default-apps rules and the paused
 list) and **app installs and uninstalls** separately, each for 5–60 minutes. Both relock on a timer, with *Lock now*, and on every restart. Quick-panel toggles (Wi-Fi,
@@ -263,10 +270,13 @@ Common errors:
   - 2.12.1: while Diagnostics mode is on, the site filter's latest 400 lookups, each with the app
     that sent it and whether it was blocked. That shows which server names an app uses (to find
     out what to block). It's kept in memory only, and the site filter runs only while a site is
-    blocked.
+    blocked;
+  - 2.14: the video blocking plan and its latest readings (how much of the app's window was moving,
+    whether media sound was playing, seconds counted). Screenshots are compared and dropped, never
+    saved.
 
   *Diagnostics mode* adds a notification: open any screen, pull the notification down and tap
-  *Capture screen*.
+  *Capture screen*. Since 2.14 a capture includes the internal names of the items on screen.
 - **Blocked sites:** *Blocked sites (add only)* on the main screen. Type a site (`example.com`, or a
   full address: it's trimmed to the site) and tap *Block*. A site covers its subdomains (`www.`,
   `m.`); a path (`youtube.com/shorts`) blocks just that part. Unblocking is in Admin options ›
@@ -277,6 +287,18 @@ Common errors:
   want and tap *Save*; it applies at once, and the ticked boxes stay ticked and greyed out. Admin
   options › *Photos and videos (any change)* can untick them. Unblocking hands the permission back
   to the app's own choice (it still has to ask again).
+- **Video blocking:** *Video blocking (start or make stricter)* on the main screen.
+  - *Starts in* and *Lasts* take minutes, or `2h`, `1d 6h`, up to 30 days. *Video allowed* is in
+    seconds (5 or more; 10 to begin with), *keep that app closed for* in minutes (0 just closes it).
+  - Tick the apps, or *Every app* (ones installed later too; games only if ticked). Map apps aren't
+    offered, because a moving map with music playing looks like a video and closing one would end
+    navigation. Protected apps, the phone and the home screen aren't offered either.
+  - *Save* shows when it will run from and until, and what needs the password, before it starts.
+  - While it runs, an app that has played video for the allowed time is closed with a message saying
+    until when, and closed again each time it's opened before then. A floating (picture-in-picture)
+    video is ended too.
+  - The time runs on the phone's own timer: changing the clock doesn't end a plan early, and it
+    carries on after a restart.
 - **Daily limits:** *Daily limits (make stricter)* on the main screen lists your apps with today's time.
   Type minutes per day next to an app (0 blocks it) and tap *Save limits*. Without the password you can
   only add a limit or lower one; anything else stays as it was. With the password, Admin options ›
@@ -288,6 +310,8 @@ Common errors:
 - **Daily limits (any change).** The same list, where limits can also be raised or removed.
 - **Blocked sites (any change).** The same list, with an *Unblock* button per site.
 - **Photos and videos (any change).** The same list, where boxes can also be unticked.
+- **Video blocking (any change).** The same screen, where a plan can also be loosened, shortened or
+  cancelled.
 - **Protected apps.** One package name per line. A newly protected app starts with everything it has
   on now expected, plus not paused, unrestricted battery and keeping permissions when unused.
 - **Expected to stay on.** A tick box per item for each protected app, showing whether it's on now.
@@ -427,6 +451,22 @@ Not visible to Settings Gate, so not watched:
   before the pause took hold is closed with Back. Not covered: Android 14+'s embedded picker, which
   draws inside the app's own screen (likely served by the same package, untested), and pickers an
   app builds itself, which need the photo permission that *Block photos and videos* removes.
+- **Video blocking works by watching the screen.** Android tells no app that another one is playing a
+  video. While a plan runs and a covered app is open, the watchdog compares small screenshots every
+  1.5 seconds (3 when nothing moves) and checks whether media sound is playing. So:
+  - *It takes sustained movement.* With sound, about 5% of the app's window has to keep changing, or
+    a smaller spot (a clip in a chat bubble) that changes again and again. Without sound it's 10%.
+    Small silent videos slip through, and so do ones that hardly move.
+  - *It can be wrong the other way.* Music from another app plus something that keeps moving (an
+    animated sticker, a GIF) can count as a video. Scrolling, turning pages, calls and a still page
+    with music don't.
+  - *Copy-protected video* (Netflix and the like) is black in screenshots, so it isn't noticed; use a
+    daily limit for those apps.
+  - *It counts seconds of video, not one long stretch.* The count starts over after 30 seconds
+    without any, so short bursts far enough apart are allowed.
+  - *It can't tell whose video it is*: your own clip and one a friend sent look the same. It also
+    can't close only the player, so the whole app closes, chats included.
+  - The app closes a few seconds late: movement has to be seen three times first.
 - **Blocked sites: Chrome by address, other apps by name.** Apps that show web pages inside
   themselves (Android's WebView) ignore Chrome's list ([Google](https://support.google.com/chrome/a/answer/9942583)),
   so since 2.11 the VPN answers "no such site" when any app looks up a blocked site or its
@@ -464,7 +504,7 @@ keyAlias=settingsgate
 keyPassword=...
 ```
 
-Package: `app.settingsgate` (v2.13.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
+Package: `app.settingsgate` (v2.14.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
 
 ## Tests
 
@@ -472,12 +512,14 @@ GitHub Actions (`.github/workflows/settings-gate.yml`, on `main` and the `settin
 release APK with a throwaway CI signing key, runs the unit tests (PBKDF2 against RFC 7914 vectors), then
 runs `ci/e2e.sh` on Android 15, 16 and 17 emulators. `testapp/` builds two stand-ins: a "blocker" with an
 accessibility service and a device admin, and a "sideload" APK, plus three plain apps (SG limit A, B
-and C) to put daily limits on and a stand-in browser for the blocked-sites checks. The tests drive the screen the way a user would.
+and C) to put daily limits on and a stand-in browser for the blocked-sites checks; the plain apps also
+have a video player of their own (2.14). The tests drive the screen the way a user would. A run
+started by hand can name just the suites it wants.
 
-Results for 2.13.0 (December 25, 2026), from the last full run on Android 15, 16 and 17. The run did
-the main suite twice per version, plus the extended, upgrade and adb cut-off tests.
+Results for 2.14.0 (December 27, 2026), from the last full run on Android 15, 16 and 17. The run did
+the main suite twice per version, plus the video, extended, upgrade and adb cut-off tests.
 
-**Main suite (87 checks):**
+**Main suite (88 checks):**
 
 - Android 15 and 16 passed every check, in both runs.
 - Android 17 passed every check except the stock Wi-Fi tile, which disconnects instead of switching Wi-Fi off.
@@ -491,10 +533,35 @@ the main suite twice per version, plus the extended, upgrade and adb cut-off tes
   - Both install rules switched off in Admin options allowed an APK to install with everything else locked.
   - Battery exemption removed while locked: lockdown. The blocker's own *Remove permissions if unused* switched on: no lockdown, since Android keeps it off for every app on a device-owner phone.
 
-**Upgrade from 2.5 to 2.13.0, in place on a set-up phone:** all 31 checks on 15, 16 and 17, including
-the installing rule lifted for updates afterwards, with sideloading still blocked.
+**Upgrade from 2.5 to 2.14.0, in place on a set-up phone:** all 32 checks on 15, 16 and 17, including
+the installing rule lifted for updates afterwards, with sideloading still blocked, and the
+screenshot permission video blocking needs, there right after the update.
 
 **adb cut-off on 17:** setting the password cut adb off.
+
+**Video blocking (2.14, all passed on 15, 16 and 17), 10 seconds of video allowed unless noted:**
+
+| Check | Result |
+|---|---|
+| A video with sound in an app's own player | Closed 11–13 s after it opened. Opened again within its minute: closed at once. After the minute: stayed open. |
+| Other kinds of video | A silent full-screen one was closed after 11–13 s, one in a fifth of the page after 11–12 s; a floating one was ended after 10–14 s. |
+| What isn't a video (all stayed open) | A still page for 40 s; a still page with another app's music for 35 s; a page changing every 5 s for 50 s with music on; scrolling a list for 25 s with music on. |
+| Apps that aren't ticked | One played a video for 25 s. With *Every app* on, the same app was closed after 10 s (8 s allowed). |
+| No loosening without the password | Ending sooner, more allowed video and a shorter close were refused, and the ticked box was greyed out. More time and less allowed video were saved. |
+| Clock moved 6 hours ahead, past the end | Still on, with the same time left; a video was closed after 8–9 s (6 s allowed). |
+| Restart | Still on, with the time left carried on; the app that was closed before it was still closed. |
+| Starting sooner | A plan 30 minutes away was cut to 0: on at once, and it still ended at its original time. |
+| With the password | Shortened, loosened and cancelled; a video then played on. |
+| Battery | Settings Gate used 420–490 ms of processor time per 30 s while watching an open covered app, and 30–50 ms on the home screen. |
+
+Real apps, with *Every app* on and 8 seconds of video allowed (what they look like changes with every
+update, so these are information, not checks):
+
+| App | Result |
+|---|---|
+| Google Messages | An emulator can't receive picture messages, so one with a video in it was put into the phone's message store. On 16 the 10-second clip opened Messages' full-screen player, and Messages was closed after about 8 s. On 15 Messages played it inside the chat bubble: closed too, about 2 s later than in a full-screen player. Opening Messages again within its minute closed it at once; after that, the chat with the video's still picture stayed open. On 17 this run's Messages never showed the clip; an earlier build of 2.14 closed its full-screen player with 10 s allowed. |
+| Google Photos | A video opened from the gallery: closed after 9–11 s on all three. |
+| Chrome | A silent video in a web page: closed after 11–13 s on all three. |
 
 **Extended tests (15, 16 and 17):**
 
@@ -503,13 +570,13 @@ the installing rule lifted for updates afterwards, with sideloading still blocke
 | Tampering on the blocker's Settings pages, at a person's pace | Usage access switched off: lockdown. Battery and "Manage app if unused": nothing to switch, Android greys both out for a protected app. Display over other apps, accessibility and device admin: the learned taps didn't work from adb (the main suite covers those). |
 | Running (ticked by hand) | Ticked and saved in Admin options. Stopping the blocker's service made Android switch it off in Settings itself, so the ordinary lockdown started within seconds; Blocker status showed it, and the restore session ended it. |
 | Blocker switched on but not running | Found by the tests, not staged: after the accessibility tamper tests, Android's own accessibility dump listed the blocker's service as switched on but not bound (not binding, not crashed). This is what *Running* is for. Reconnecting it fixed it in one run and not in another, which is why Running isn't ticked by default. |
-| Foreground-service log | The blocker's foreground service starting and stopping showed in Blocker status; no lockdown. 2.9.2: six quick starts and stops folded into one line ("started 5 times since …"). |
+| Foreground-service log | The blocker's foreground service starting and stopping showed in Blocker status; no lockdown. 2.9.2: six quick starts and stops folded into one line ("started 6 times since …"). |
 | Battery exemptions (2.9.2) | Blocker status showed the blocker exempt and Settings Gate's own state. During a Settings unlock the blocker's *Exempt* button opened its App info with the Battery page unlocked, and picking *Unrestricted* exempted it; coming back put the blocker on the no-user-control list again. Exempting Settings Gate ticked its battery item by itself; removing that exemption while locked started the lockdown; putting it back released it. The exemption survived a restart. |
-| Diagnostics | The report (200–265 KB) had every section; the notification's *Capture screen* recorded the Accessibility page's views; the password wasn't in it. The usage events in it include Android's standby-bucket changes for each protected app, which may show Samsung's sleeping on the S24 FE. |
+| Diagnostics | The report (about 200–250 KB) had every section; the notification's *Capture screen* recorded the Accessibility page's views; the password wasn't in it. The usage events in it include Android's standby-bucket changes for each protected app, which may show Samsung's sleeping on the S24 FE. |
 | Restore session buttons | Each opened its page inside the pinned session; once everything was back on, the lockdown ended and the phone restarted, with every app unpaused after it (fixed in 2.9.2, below). |
 | Restart straight after a lockdown | The emulator restarted within a second of the lockdown starting; every app was paused again after the restart. |
 | Pausing a protected app | Android refused ("protected package") even with app installs unlocked. |
-| Idle CPU | 0.09–0.18% with the screen on (55–110 ms per minute), 50–70 ms per minute with it off |
+| Idle CPU (no video plan) | 0.12–0.20% with the screen on (75–120 ms per minute), 75–110 ms per minute with it off |
 
 **Photos and videos (2.12, extended tests, all passed on 15, 16 and 17):**
 
@@ -564,18 +631,20 @@ while the photo picker's package was paused:
 | Add a limit without the password | A 0-minute limit paused the app at once; raising or removing it without the password was refused. |
 | Lower a limit without the password | An existing 30-minute limit went down to 10; the app still opened. |
 | Raise or remove with the password | Both worked; the app was unpaused. |
-| Time running out | With a 1-minute limit the app was paused 61–65 s after it opened, and opening it again showed Android's "blocked by your admin" screen. |
-| 5-minute warning | "SG limit A: 5 minutes left today" after 58–62 s of a 6-minute limit; the app kept running. |
+| Time running out | With a 1-minute limit the app was paused 62–64 s after it opened, and opening it again showed Android's "blocked by your admin" screen. |
+| 5-minute warning | "SG limit A: 5 minutes left today" after 57–61 s of a 6-minute limit; the app kept running. |
 | Screen off | 80 s with the app open behind a switched-off screen didn't count; back on, the minute that was left ran out 51–53 s later. |
 | Restart seconds after running out | Still paused 25 and 40 s after the restart, and it wouldn't open (fixed in 2.9.1, below). |
 | Lockdown and its release | An app out of time stayed paused after the lockdown was released. |
-| Split screen | Two limited apps side by side, one of them without the focus: both counted at once and ran out after 53–63 s. When one runs out a few seconds first, the watchdog closes it (Back, then Home), which ends split screen; the other then isn't counted until it's opened again. That happened on 15 (and failed 2 of 9 earlier runs); the test now opens the other app again, as a person would, and it ran out at 63 s. |
+| Split screen | Two limited apps side by side, one of them without the focus: both counted at once and ran out after 55–57 s. When one runs out a few seconds first, the watchdog closes it (Back, then Home), which ends split screen; the other then isn't counted until it's opened again. That happened in earlier runs, so the test then opens the other app again, as a person would. |
 | Several apps | Three apps out of time at once, each on its own count; still paused after another restart. |
-| Pop-up view | Counted in a floating (freeform) window over the home screen: out of time 57 s after it opened. |
-| Midnight | Clock moved to 23:59:40: just after midnight every app out of time was unpaused within about 4 s, its count read 0 min, and it opened. |
+| Pop-up view | Counted in a floating (freeform) window over the home screen: out of time 58 s after it opened. |
+| Midnight | Clock moved to 23:59:40: just after midnight every app out of time was unpaused within about 5 s, its count read 0 min, and it opened. |
 
 **Fixed along the way:**
 
+- 2.14: setting the password for the first time started a lockdown at once. Settings Gate switches its own watchdog on at that moment, and took finding it off for tampering. It ended by itself or with the password, and went unnoticed because the tests expect lockdowns soon afterwards. A phone that's already set up isn't affected.
+- 2.14: on Android 15 and later, the first lines of *Daily limits*, *Blocked sites*, *Photos and videos*, *Blocker status* and the restore screen were hidden behind the title bar, and the keyboard covered the end of the lists. Each screen now starts below the bar, with a test for it.
 - 2.12: Android 17 reports a permission that adb granted past the policy as still denied, so Settings Gate now checks the grant itself before deciding it's denied. Giving access back now clears the policy whatever state it's in.
 - 2.11: the site filter lacked the internet permission, so it could block names but not pass any other lookup on: with a site blocked, nothing would have loaded in any app, Chrome included. The tests caught it (example.org didn't resolve until the VPN went away); 2.11.0 has the permission and logs lookups no DNS server answered.
 - 2.9.2: a restart straight after an unpause could undo it, the same delay as below in the other direction. A finished restore session ends the lockdown and restarts at once; on Android 15 the browser came back paused after the restart, with nothing left that knew to unpause it. Settings Gate now remembers what it unpaused for a minute, unpauses it again after a restart if nothing wants it paused, and holds a forced restart for a few seconds after an unpause.
@@ -590,4 +659,4 @@ two system calls), reset protection on a real phone, and the site filter on a ph
 use one Wi-Fi-like network). Samsung's sleeping-app lists were checked by
 hand on the S24 FE: they follow Android's battery exemption list.
 
-Results are force-pushed to the `settings-gate-ci-results` branch.
+Each run's results are on its summary page in GitHub Actions, with screens and logs in its artifacts.

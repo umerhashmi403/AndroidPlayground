@@ -138,6 +138,7 @@ public class StatusActivity extends Activity {
         root.addView(log);
 
         ScrollView sv = new ScrollView(this);
+        Ui.fit(sv);
         sv.addView(root);
         setContentView(sv);
     }

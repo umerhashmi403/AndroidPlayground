@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <!-- Dark clock and battery icons over the light title bar (values-night turns this off). -->
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
     </style>
+    <bool name="light_bars">true</bool>
     <color name="icon_bg">#1F3A5F</color>
     <color name="danger">#C62828</color>
     <color name="ok">#2E7D32</color>

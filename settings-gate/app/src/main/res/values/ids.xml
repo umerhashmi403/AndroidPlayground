@@ -10,6 +10,14 @@
     <item name="sitesList" type="id" />
     <item name="mediaMode" type="id" />
     <item name="mediaSave" type="id" />
+    <item name="videoStatus" type="id" />
+    <item name="videoStartIn" type="id" />
+    <item name="videoLasts" type="id" />
+    <item name="videoAllowed" type="id" />
+    <item name="videoClosedFor" type="id" />
+    <item name="videoSave" type="id" />
+    <item name="videoCancel" type="id" />
+    <item name="videoEvery" type="id" />
     <item name="statusSummary" type="id" />
     <item name="statusLog" type="id" />
     <item name="statusUsage" type="id" />

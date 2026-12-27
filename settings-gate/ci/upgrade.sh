@@ -22,6 +22,10 @@ OWN="$(sh_ dpm list-owners | tr '\n' ' ')"
 if echo "$OWN" | grep -q "$PKG"; then result upgrade-still-owner PASS "still device owner"; else result upgrade-still-owner FAIL "$OWN"; fi
 sleep 3
 if has_a11y "$GUARD"; then result upgrade-watchdog-on PASS "the accessibility service (now the watchdog) still on"; else result upgrade-watchdog-on FAIL "$(a11y)"; fi
+# 2.14: noticing videos needs a permission the old version didn't ask for; an update has to bring it.
+CAPS="$(guard_caps)"
+if [ $(( ${CAPS:-0} & 128 )) -ne 0 ]; then result upgrade-screenshots PASS "the watchdog may take screenshots right after the update (capabilities $CAPS)"
+else result upgrade-screenshots FAIL "capabilities ${CAPS:-not shown}"; fi
 # 2.8 no longer closes Settings.
 settings_stays upgrade-settings-opens -a android.settings.SETTINGS
 restrictions
