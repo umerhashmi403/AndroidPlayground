@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: pavlok-guard-${{ github.ref }}
@@ -110,3 +110,24 @@ jobs:
         with:
           name: results-api-${{ matrix.api }}
           path: results/
+
+  publish:
+    needs: [build, emulator]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+      - name: Push results and the unsigned release APK to the pavlok-guard-ci-results branch
+        run: |
+          mkdir out && cp -r downloaded/results-* out/ || true
+          cp downloaded/apks/release/app-release-unsigned.apk out/ || true
+          { echo "run ${{ github.run_number }} for ${{ github.sha }}"
+            echo "build=${{ needs.build.result }} emulator=${{ needs.emulator.result }}"
+            for f in out/results-api-*/api-*/results.txt; do echo "== $f"; cat "$f"; done
+          } | tee out/SUMMARY.txt
+          cd out && find . -size +20M -exec gzip {} +
+          git init -q -b results && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "Results of run ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" results:pavlok-guard-ci-results
