@@ -103,7 +103,8 @@
         <activity
             android:name=".SitesActivity"
             android:exported="false"
-            android:label="Blocked sites" />
+            android:label="Blocked sites"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Photos and videos: anyone can block an app's access; Admin options opens it to give access back. -->
         <activity
@@ -115,7 +116,8 @@
         <activity
             android:name=".VideoActivity"
             android:exported="false"
-            android:label="Video blocking" />
+            android:label="Video blocking"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".SetupActivity"

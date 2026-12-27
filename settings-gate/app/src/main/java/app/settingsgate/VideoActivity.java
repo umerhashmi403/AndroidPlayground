@@ -51,6 +51,7 @@ public class VideoActivity extends Activity {
         }
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         ScrollView scroll = new ScrollView(this);
+        Ui.fit(scroll);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
@@ -255,7 +256,7 @@ public class VideoActivity extends Activity {
                 .setMessage("From " + VideoRule.when(this, result.start) + "\nuntil " + VideoRule.when(this, result.end)
                         + "\n\n" + (result.every ? "Every app" : result.apps.size() + (result.apps.size() == 1 ? " app" : " apps"))
                         + ": closed after " + result.allowedS + " seconds of video"
-                        + (result.closedMin == 0 ? "." : ", for " + result.closedMin + " minutes.")
+                        + (result.closedMin == 0 ? "." : ", for " + result.closedMin + (result.closedMin == 1 ? " minute." : " minutes."))
                         + keptEnd
                         + (refused.isEmpty() ? "" : "\n\nNeeds the password, so it stays as it is: " + String.join(", ", refused) + ".")
                         + "\n\nOnly the password holder can cancel or loosen this.")

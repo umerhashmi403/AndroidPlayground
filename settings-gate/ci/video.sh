@@ -35,7 +35,7 @@ video_open() { # user|admin
 fill() { # field value
   tap_node id "$PKG:id/$1" || { say "no field $1"; return 1; }
   sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 12)) > /dev/null
-  sh_ input text "$2" > /dev/null; sleep 0.4
+  sh_ input text "$2" > /dev/null; sleep 0.4; hide_ime; sleep 0.4
 }
 field() { node_attr id "$PKG:id/$1" | sed -E "s/.*text='([^']*)'.*/\1/; s/.*text=([^ ]*) desc=.*/\1/"; }
 status() { node_attr id "$PKG:id/videoStatus" | tr '\n' ' ' | cut -c1-400; }
@@ -61,8 +61,19 @@ open_app; tap_scroll id "$PKG:id/blockerStatus" > /dev/null; sleep 1.5
 node_attr id "$PKG:id/statusDiagMode" | grep -q "ON" || tap_scroll id "$PKG:id/statusDiagMode" > /dev/null
 sleep 1; home
 
-CAPS="$(sh_ dumpsys accessibility | grep -oE 'Service\[label=Settings Gate[^]]*capabilities=[0-9]+' | grep -oE 'capabilities=[0-9]+' | head -1)"
-result video-capability INFO "the watchdog's accessibility capabilities: ${CAPS:-not shown}"
+CAPS="$(guard_caps)"   # 128: may take screenshots
+if [ $(( ${CAPS:-0} & 128 )) -ne 0 ]; then result video-capability PASS "the watchdog may take screenshots (capabilities $CAPS)"
+else result video-capability FAIL "capabilities ${CAPS:-not shown}"; fi
+
+say "V0b: Android 15 and later draw behind the title bar: each screen's first line has to be below it"
+BAD=""; SEEN=""
+for b in limits sites media video blockerStatus; do
+  open_app; tap_scroll id "$PKG:id/$b" > /dev/null; sleep 1.5; dump > /dev/null
+  R="$(python3 "$HERE/top.py" "$DUMP")"; SEEN="$SEEN $b: $R;"; case "$R" in ok*) ;; *) BAD="$BAD $b" ;; esac
+  shot "top-$b"
+done
+home
+if [ -z "$BAD" ]; then result screens-top PASS "$SEEN"; else result screens-top FAIL "hidden behind the title bar:$BAD ($SEEN)"; fi
 
 say "V1: without anything planned a video plays on"
 play $VA; sleep 25

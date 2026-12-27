@@ -72,6 +72,7 @@ tap_scroll() { # scrolls down looking for it, then back up
   return 1
 }
 node_attr() { dump > /dev/null && find_node "$@"; }
+guard_caps() { sh_ dumpsys accessibility | grep 'label=Settings Gate watchdog' | grep -oE ' capabilities=[0-9]+' | head -1 | cut -d= -f2; }
 hide_ime() {
   if sh_ dumpsys input_method | grep -qE 'mInputShown=true|mIsInputViewShown=true|isInputViewShown=true'; then back; fi
 }
