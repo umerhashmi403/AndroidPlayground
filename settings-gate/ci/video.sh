@@ -10,7 +10,12 @@ vid() { local p="$1"; shift; sh_ am start -W -n "$p/app.sgtest.VidActivity" "$@"
 play() { vid "$1" --es mode video --es view "${2:-surface}" --es clip "${3:-sound}" --es size "${4:-full}"; }
 in_front() { focus | grep -q "^$1/"; }
 gone_after() { # pkg max-s -> prints seconds until it's no longer in front (or nothing)
-  local t0; t0=$(date +%s)
+  # It has to have opened first, or an app that never came up would pass for one that was closed.
+  local t0 i; t0=$(date +%s)
+  if [ "${MAY_NOT_OPEN:-}" != yes ]; then
+    for i in $(seq 1 16); do in_front "$1" && break; sleep 0.5; done
+    in_front "$1" || { say "$1 never opened: $(focus)"; echo "NEVER-OPENED"; return 1; }
+  fi
   while [ $(( $(date +%s) - t0 )) -lt "$2" ]; do in_front "$1" || { echo $(( $(date +%s) - t0 )); return 0; }; sleep 0.5; done
   return 1
 }
@@ -37,7 +42,7 @@ status() { node_attr id "$PKG:id/videoStatus" | tr '\n' ' ' | cut -c1-400; }
 tick() { # pkg or "every"
   if [ "$1" = every ]; then find_slow id "$PKG:id/videoEvery"; else find_slow desc "block video $1"; fi
 }
-find_slow() { for _ in $(seq 1 26); do tap_node "$@" && return 0; slow_up; done; return 1; }
+find_slow() { for _ in $(seq 1 26); do tap_node "$@" && return 0; grep -oE 'content-desc="block video [^"]*"' "$DUMP" >> "$OUT/list-seen.txt"; slow_up; done; return 1; }
 save_video() { # taps Save; a dialog (without the password) is read into DLG and confirmed
   to_top; DLG=""
   tap_node id "$PKG:id/videoSave" || { say "no save button"; return 1; }
@@ -67,17 +72,17 @@ shot video-playing; home
 say "V2: plan it without the password"
 video_open user; shot video-screen
 fill videoStartIn 0; fill videoLasts 90; fill videoAllowed 10; fill videoClosedFor 1
-tick $VA || say "SG limit A isn't in the list"
+tick $VA || { say "SG limit A isn't in the list"; cp "$DUMP" "$OUT/list-end.xml"; shot video-list-end; }
 save_video user plan; ST="$(status)"; shot video-planned; home
 if echo "$ST" | grep -q "On now, until"; then result video-plan PASS "started without the password; the question said: $(echo "$DLG" | grep -oE "From .*seconds of video[^.]*" | cut -c1-200)"
 else result video-plan FAIL "status: $ST; dialog: $DLG"; fi
 
 say "V3: a video with sound in the app's own player"
 sleep 6; play $VA; T="$(gone_after $VA 60)"; F="$(focus)"
-if [ -n "$T" ]; then result video-closed PASS "closed ${T} s after the video opened (10 s allowed); now $F"
+if [ "${T:-0}" -gt 0 ] 2> /dev/null; then result video-closed PASS "closed ${T} s after the video opened (10 s allowed); now $F"
 else result video-closed FAIL "still playing after 60 s; last reading: $(last_reading $VA)"; fi
 readings > "$OUT/readings-1.txt"
-vid $VA --es mode still; T="$(gone_after $VA 15)"
+MAY_NOT_OPEN=yes; vid $VA --es mode still; sleep 1; T="$(gone_after $VA 15)"; MAY_NOT_OPEN=
 if [ -n "$T" ]; then result video-stays-closed PASS "opened again within its minute, with no video: closed after ${T} s"
 else result video-stays-closed FAIL "opened again and stayed"; fi
 sleep 75; vid $VA --es mode still; sleep 12
@@ -102,9 +107,9 @@ home
 
 say "V5: other kinds of player"
 play $VA texture silent; T="$(gone_after $VA 60)"
-if [ -n "$T" ]; then result video-silent PASS "a silent full-screen video: closed after ${T} s"; else result video-silent FAIL "still playing after 60 s; $(last_reading $VA)"; fi
+if [ "${T:-0}" -gt 0 ] 2> /dev/null; then result video-silent PASS "a silent full-screen video: closed after ${T} s"; else result video-silent FAIL "still playing after 60 s; $(last_reading $VA)"; fi
 sleep 66; play $VA surface sound small; T="$(gone_after $VA 60)"
-if [ -n "$T" ]; then result video-small PASS "a video in a fifth of the page, with sound: closed after ${T} s"; else result video-small FAIL "still playing after 60 s; $(last_reading $VA)"; fi
+if [ "${T:-0}" -gt 0 ] 2> /dev/null; then result video-small PASS "a video in a fifth of the page, with sound: closed after ${T} s"; else result video-small FAIL "still playing after 60 s; $(last_reading $VA)"; fi
 sleep 66; vid $VA --es mode video --es view surface --es clip sound --es size full --ez pip true; sleep 3; home; sleep 2
 PIP0="$(sh_ dumpsys activity activities | grep -cE 'mode=pinned|windowingMode=2 ')"; shot video-floating
 T=""; for i in $(seq 1 60); do [ "$(sh_ dumpsys activity activities | grep -cE 'mode=pinned|windowingMode=2 ')" = 0 ] && { T=$i; break; }; sleep 1; done
@@ -137,14 +142,14 @@ W0="$(sh_ date +%s)"; sh_ "date @$((W0 + 6 * 3600))" > /dev/null; W1="$(sh_ date
 sleep 8; play $VA; T="$(gone_after $VA 60)"
 video_open user; S7="$(status)"; L7="$(field videoLasts)"; home
 if [ $((W1 - W0)) -lt 20000 ]; then result video-clock INFO "couldn't move the clock ($W0 -> $W1)"
-elif [ -n "$T" ] && echo "$S7" | grep -q "On now"; then result video-clock PASS "clock moved 6 h ahead, past the end: still on ($L7 left), and a video was closed after ${T} s"
+elif [ "${T:-0}" -gt 0 ] 2> /dev/null && echo "$S7" | grep -q "On now"; then result video-clock PASS "clock moved 6 h ahead, past the end: still on ($L7 left), and a video was closed after ${T} s"
 else result video-clock FAIL "closed after ${T:-never}; $S7"; fi
 
 say "V8: a restart (the clock still 6 h ahead)"
 adb reboot; sleep 5; wait_boot; sleep 25
 play $VA; T="$(gone_after $VA 90)"
 video_open user; S8="$(status)"; L8="$(field videoLasts)"; home
-if [ -n "$T" ] && echo "$S8" | grep -q "On now"; then result video-restart PASS "after a restart still on ($L8 left), and a video was closed after ${T} s"
+if [ "${T:-0}" -gt 0 ] 2> /dev/null && echo "$S8" | grep -q "On now"; then result video-restart PASS "after a restart still on ($L8 left), and a video was closed after ${T} s"
 else result video-restart FAIL "closed after ${T:-never}; $S8"; fi
 adb root > /dev/null 2>&1; sleep 2; timeout 60 adb wait-for-device; sh_ "date @$(date +%s)" > /dev/null; sh_ settings put global auto_time 1 > /dev/null
 
@@ -165,14 +170,14 @@ sleep 4; play $VA; sleep 20; IN=no; in_front $VA && IN=yes; home
 video_open user; fill videoStartIn 0; save_video user sooner; D10="$DLG"; S11="$(status)"; home
 E10="$(echo "$S10" | grep -oE 'ends [^.]*' | sed 's/ends //')"; E11="$(echo "$S11" | grep -oE 'until [^.]*' | sed 's/until //')"
 sleep 4; play $VA; T="$(gone_after $VA 60)"
-if echo "$S10" | grep -q "Starts " && [ "$IN" = yes ] && [ -n "$E10" ] && [ "$E10" = "$E11" ] && [ -n "$T" ]; then
+if echo "$S10" | grep -q "Starts " && [ "$IN" = yes ] && [ -n "$E10" ] && [ "$E10" = "$E11" ] && [ "${T:-0}" -gt 0 ] 2> /dev/null; then
   result video-start-sooner PASS "waiting 30 min a video played on; cut to 0, it was on at once (closed after ${T} s) and still ends at $E11"
 else result video-start-sooner FAIL "waiting: $(echo "$S10" | cut -c1-140); played on: $IN; after: $(echo "$S11" | cut -c1-120); closed: ${T:-never}; dialog $(echo "$D10" | cut -c1-200)"; fi
 
 say "V11: every app"
 sleep 62; video_open user; tick every; save_video user every; home; sleep 4
 play $VC; T="$(gone_after $VC 60)"
-if [ -n "$T" ]; then result video-every-app PASS "with Every app on, an app that was never ticked was closed after ${T} s"
+if [ "${T:-0}" -gt 0 ] 2> /dev/null; then result video-every-app PASS "with Every app on, an app that was never ticked was closed after ${T} s"
 else result video-every-app FAIL "still playing after 60 s; $(last_reading $VC)"; fi
 
 # ---- real apps: information only -----------------------------------------------------------------

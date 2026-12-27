@@ -432,6 +432,12 @@ done
 if [ -z "$MISS" ]; then result watch-list PASS "expected by default: accessibility, device admin, overlay, usage access, notification access, alarms, modify system settings, not paused, unrestricted battery, keep permissions if unused, runtime permissions"
 else result watch-list FAIL "missing from the watched list: $MISS"; fi
 pick_ld_app
+# Setting the password switches the watchdog on for the first time; until 2.14 that counted as
+# switching it off, and a fresh setup began in a lockdown.
+if [ "$SCENARIO" != upgrade ]; then
+  if in_lockdown; then result setup-no-lockdown FAIL "a lockdown was already on right after setup"; release_lockdown
+  else result setup-no-lockdown PASS "no lockdown after setting the password and protecting the blocker"; fi
+fi
 
 restrictions
 for r in no_debugging_features no_safe_boot no_factory_reset no_add_user no_add_managed_profile \

@@ -54,6 +54,7 @@ public class VideoActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
+        root.setFocusableInTouchMode(true); // or the first field takes the focus and hides the top
         scroll.addView(root);
 
         TextView title = new TextView(this);

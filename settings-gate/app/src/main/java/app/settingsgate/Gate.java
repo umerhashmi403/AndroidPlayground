@@ -726,6 +726,9 @@ final class Gate {
         return true;
     }
 
+    /** Set once Settings Gate has had its watchdog switched on (see restoreAccessibility). */
+    private static final String K_GUARD_WAS_ON = "guard_was_on";
+
     static synchronized boolean restoreAccessibility(Context c) {
         if (!isDeviceOwner(c) || !hasPassword(c) || !canWriteSecureSettings(c)) return false;
         List<ComponentName> enabled = enabledAccessibility(c);
@@ -739,9 +742,16 @@ final class Gate {
         // count: Android itself writes 0 while services are still binding, as after every restart,
         // and no screen lets a person change it. It's still put back to 1 below.
         Set<String> tampered = new LinkedHashSet<>();
+        // The watchdog can't have been switched off before it was ever on: setting the password
+        // switches it on for the first time, which used to count as tampering (fixed in 2.14).
+        boolean guardWasOn = prefs(c).getBoolean(K_GUARD_WAS_ON, false);
+        if (guardWasOn != isOptOn(c, OPT_GUARD)) {
+            prefs(c).edit().putBoolean(K_GUARD_WAS_ON, isOptOn(c, OPT_GUARD)).commit();
+        }
         if (!isUnlocked(c, Scope.SETTINGS)) {
             Set<String> req = required(c);
             for (ComponentName cn : wanted) {
+                if (!guardWasOn && cn.equals(guardComponent(c))) continue;
                 String item = a11yItem(cn);
                 if (req.contains(item) && !enabled.contains(cn) && !rebindingNow(cn)) tampered.add(item);
             }
