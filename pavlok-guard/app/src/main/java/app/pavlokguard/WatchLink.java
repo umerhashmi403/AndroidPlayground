@@ -54,6 +54,8 @@ final class WatchLink {
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic beep;
     private boolean linkUp, mustScan, unpairedOk;
+    /** The watch has taken a beep on this connection, so its half of the pairing is known to be good. */
+    private boolean proven;
     /** Signal strength in the scan just before this connection attempt; 0 when there wasn't one. */
     private int seenRssi;
     private int refusals, unreached, pairFails, tries;
@@ -160,6 +162,7 @@ final class WatchLink {
         set(State.CONNECTING);
         linkUp = false;
         gatt = d.connectGatt(ctx, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, h);
+        proven = false;
         if (gatt == null) retry("connectGatt failed");
     }
 
@@ -195,6 +198,7 @@ final class WatchLink {
             h.removeCallbacks(writeTimeout);
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 refusals = 0;
+                proven = true;
                 left -= inFlight;
                 if (left <= 0) { finish(true); return; }
                 h.postDelayed(WatchLink.this::writeNext, (long) inFlight * (burst.onMs + burst.offMs) + 500);
@@ -318,10 +322,14 @@ final class WatchLink {
         set(State.PAIRING);
         store.log("Pairing with the watch");
         Guard.allowPairingDialog(ctx, true);
-        // Android shows a pairing question as a window, not just a notification, right after a device search.
+        askInWindow();
+        if (d.getBondState() != BluetoothDevice.BOND_BONDING && !d.createBond()) pairFailed("createBond refused");
+    }
+
+    /** Android asks about pairing in a window, not just a notification, for a minute after a device search. */
+    private void askInWindow() {
         adapter.startDiscovery();
         adapter.cancelDiscovery();
-        if (d.getBondState() != BluetoothDevice.BOND_BONDING && !d.createBond()) pairFailed("createBond refused");
     }
 
     private void pairFailed(String why) {
@@ -343,7 +351,13 @@ final class WatchLink {
             BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
             if (d == null || !d.getAddress().equalsIgnoreCase(address)) return;
             if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(i.getAction())) {
-                if (state == State.CONNECTING) set(State.PAIRING);
+                if (state == State.READY) {
+                    // The watch forgot this phone but let it connect, and Android noticed when a beep was sent. That
+                    // beep waits inside Android and goes out once they're paired.
+                    store.log("The watch's pairing was reset; pairing again");
+                    h.removeCallbacks(writeTimeout);
+                }
+                if (state == State.CONNECTING || state == State.READY) set(State.PAIRING);
                 Guard.allowPairingDialog(ctx, true);
                 // Only system apps may answer yes here, so this normally fails and PairHelper presses the button.
                 try { d.setPairingConfirmation(true); } catch (SecurityException ignored) { }
@@ -351,12 +365,20 @@ final class WatchLink {
             }
             int now = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0);
             int was = i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, 0);
+            if (now == BluetoothDevice.BOND_NONE && was == BluetoothDevice.BOND_BONDED
+                    && (state == State.READY || state == State.CONNECTING)) {
+                store.log("Android dropped the pairing; pairing again");
+                mustScan = true;
+                retry(null);
+                return;
+            }
             if (state != State.PAIRING) return;
             if (now == BluetoothDevice.BOND_BONDED) {
                 Guard.allowPairingDialog(ctx, false);
                 store.log("Paired with the watch");
                 unpairedOk = false;
                 up();
+                if (pending != null) h.postDelayed(writeTimeout, WRITE_MS);
             } else if (now == BluetoothDevice.BOND_NONE && was == BluetoothDevice.BOND_BONDING) {
                 pairFailed("refused");
             }
@@ -371,7 +393,10 @@ final class WatchLink {
         pending = done;
         burst = cfg;
         left = cfg.beeps;
-        writeNext();
+        if (proven) { writeNext(); return; }
+        // The first beep on a connection is where a reset watch shows itself, so be ready to answer the question.
+        askInWindow();
+        h.postDelayed(this::writeNext, 500);
     }
 
     @SuppressWarnings("deprecation") // The replacement needs Android 13.

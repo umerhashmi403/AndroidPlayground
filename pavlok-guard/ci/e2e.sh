@@ -73,7 +73,10 @@ fill() { # field-label text
   sh_ input keyevent 67 67 67 67 67 67 > /dev/null
   sh_ input text "$2" > /dev/null; sleep 0.3; hide_ime
 }
-type_password() { sh_ input text "$1" > /dev/null; sleep 0.5; tap OK; sleep 2; }
+type_password() { # taps the field first: typing before the dialog has the keyboard loses letters
+  sleep 1; MODE=desc; tap Password; MODE=any
+  sh_ input text "$1" > /dev/null; sleep 1; tap OK; sleep 2
+}
 open_app() { sh_ am start -n "$PKG/.MainActivity" > /dev/null; sleep 1.5; for _ in 1 2 3; do seen "‹ Back" || return 0; tap "‹ Back"; done; }
 
 # ---- the phone ----
@@ -192,6 +195,7 @@ if [ "$BT" = yes ]; then
   mark; watch reset; T0=$SECONDS
   check re-pairs-after-reset "paired again by itself" wait_watch PAIRED 120
   say "re-paired after $((SECONDS - T0)) s"
+  check quick-re-pair "within one round of beeps" [ $((SECONDS - T0)) -le 75 ]
   check beeps-after-reset "beeping resumed $(beeps_since) (after $((SECONDS - T0)) s)" wait_beeps 10 100
   shot after-reset
   mark; watch drop
