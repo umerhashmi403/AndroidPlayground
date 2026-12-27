@@ -14,21 +14,25 @@ chat() {
 }
 first_id() { grep -oE '_id=[0-9]+' | head -1 | cut -d= -f2; }
 give_mms() { # a received picture message with the clip in it; prints what each step said
-  local thread mms part
+  # Messages reads a message the moment it appears, so the clip and the sender go in first, under
+  # the number the message will get.
+  local thread mms part got
   sh_ cmd appops set com.android.shell WRITE_SMS allow > /dev/null 2>&1
   thread="$(sh_ "content query --uri 'content://mms-sms/threadID?recipient=$FROM'" | first_id)"
-  sh_ "content insert --uri content://mms/inbox --bind thread_id:i:${thread:-1} --bind msg_box:i:1 --bind m_type:i:132 --bind v:i:18 --bind read:i:0 --bind seen:i:0 --bind date:l:$(sh_ date +%s) --bind ct_t:s:application/vnd.wap.multipart.related --bind m_id:s:sgclip1 --bind tr_id:s:sgclip1" 2>&1 | head -2
-  mms="$(sh_ "content query --uri content://mms --projection _id --sort '_id DESC'" | first_id)"
+  mms="$(sh_ "content query --uri content://mms --projection _id --sort '_id DESC'" | first_id)"; mms=$(( ${mms:-0} + 1 ))
   sh_ "content insert --uri content://mms/$mms/addr --bind address:s:$FROM --bind type:i:137 --bind charset:i:106" 2>&1 | head -2
   sh_ "content insert --uri content://mms/$mms/addr --bind address:s:insert-address-token --bind type:i:151 --bind charset:i:106" 2>&1 | head -2
   sh_ "content insert --uri content://mms/$mms/part --bind seq:i:0 --bind ct:s:video/mp4 --bind name:s:sgclip.mp4 --bind cl:s:sgclip.mp4 --bind cid:s:'<sgclip>'" 2>&1 | head -2
   part="$(sh_ "content query --uri content://mms/$mms/part --projection _id:ct" | grep video | first_id)"
   adb shell "content write --uri content://mms/part/$part" < "$HERE/../testapp/src/main/res/raw/clip_sound.mp4" 2>&1 | head -2
-  echo "thread=$thread mms=$mms part=$part bytes=$(sh_ "content read --uri content://mms/part/$part" 2> /dev/null | wc -c)"
+  sh_ "content insert --uri content://mms/inbox --bind thread_id:i:${thread:-1} --bind msg_box:i:1 --bind m_type:i:132 --bind v:i:18 --bind read:i:0 --bind seen:i:0 --bind date:l:$(sh_ date +%s) --bind ct_t:s:application/vnd.wap.multipart.related --bind m_id:s:sgclip1 --bind tr_id:s:sgclip1" 2>&1 | head -2
+  got="$(sh_ "content query --uri content://mms --projection _id --sort '_id DESC'" | first_id)"
+  echo "thread=$thread expected=$mms got=$got part=$part bytes=$(sh_ "content read --uri content://mms/part/$part" 2> /dev/null | wc -c)"
 }
 chat 8; step chat; home
 result messages-given INFO "$(give_mms | tr '\n' ' ' | cut -c1-500)"
-sh_ am force-stop $GM > /dev/null; sleep 2; chat 12; step video
+sleep 10; chat 12; step video
+if [ -z "$(spot)" ]; then home; sleep 20; sh_ am force-stop $GM > /dev/null; chat 15; step video-again; fi
 P="$(spot)"; F0="$(focus)"; sh_ logcat -c > /dev/null 2>&1
 if [ -n "$P" ]; then
   sh_ input tap $P > /dev/null; sleep 3; shot gm-tapped; F1="$(focus)"
