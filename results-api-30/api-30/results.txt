@@ -1,0 +1,37 @@
+environment | INFO | sdk=30 screen=1080x2400 bluetooth=no
+setup-script | PASS | the real setup script finished
+device-owner | FAIL | Error: unknown command 'list-owners'
+starts | PASS | service running
+phone-fallback | PASS | no watch, so the phone beeps
+lock-engages | PASS | lock task mode: LOCKED
+restriction no_factory_reset | PASS | set while locked
+restriction no_safe_boot | PASS | set while locked
+restriction no_control_apps | PASS | set while locked
+restriction no_uninstall_apps | PASS | set while locked
+restriction no_config_date_time | PASS | set while locked
+restriction no_config_location | PASS | set while locked
+restriction no_airplane_mode | PASS | set while locked
+home-key | PASS | Home stays in the app:     mResumedActivity: ActivityRecord{11dba8d u0 app.pavlokguard/.MainActivity t9}
+recents-key | PASS | Recents stays in the app
+settings-blocked | PASS | Settings can't be opened:     mResumedActivity: ActivityRecord{11dba8d u0 app.pavlokguard/.MainActivity t9}
+shade-blocked | PASS | the notification shade stays shut
+uninstall-blocked | PASS | Failure [DELETE_FAILED_USER_RESTRICTED]
+force-stop | PASS | still running after a force stop
+edit-refused | PASS | changing a blockset is refused while locked
+no-early-end | PASS | no way to end it is offered
+emergency-call | PASS | the emergency dialer opens while locked:     mResumedActivity: ActivityRecord{5431064 u0 com.android.phone/.EmergencyDialer t13}
+beeps-while-broken | PASS | the phone beeps every minute
+locked-after-restart | PASS | lock task mode: LOCKED, 159 s after locking
+beeps-after-restart | PASS | the phone beeps again after a restart
+still-locked | PASS | locked until the end
+lock-ends | FAIL | released when the time is up
+rules-lifted | FAIL | factory reset allowed again
+password-locks | PASS | locked as soon as the password is set
+wrong-password | FAIL | refused
+right-password | FAIL | unlocks
+relock | PASS | locks again
+exit-starts | PASS | holding it for 5 s starts the countdown
+exit-not-instant | PASS | still locked at first
+exit-releases | PASS | unlocks by itself after the wait, with no password
+exit-stops-beeps | PASS | beeping is off
+failures: 5

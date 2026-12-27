@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.pavlokguard.EngineTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-27T16:25:58.360Z" hostname="runnervmee2he" time="0.029">
+  <properties/>
+  <testcase name="atThePlaceIsFine" classname="app.pavlokguard.EngineTest" time="0.013"/>
+  <testcase name="comingBackResetsTheGrace" classname="app.pavlokguard.EngineTest" time="0.001"/>
+  <testcase name="offRulesAreIgnored" classname="app.pavlokguard.EngineTest" time="0.001"/>
+  <testcase name="wifiRecognisesThePlaceWithoutGps" classname="app.pavlokguard.EngineTest" time="0.0"/>
+  <testcase name="overnightWindowBelongsToItsStartingDay" classname="app.pavlokguard.EngineTest" time="0.001"/>
+  <testcase name="sensorsWakeUpAheadOfTheWindow" classname="app.pavlokguard.EngineTest" time="0.0"/>
+  <testcase name="settingsSurviveSaving" classname="app.pavlokguard.EngineTest" time="0.008"/>
+  <testcase name="everyTickedButtonHasToBePressed" classname="app.pavlokguard.EngineTest" time="0.0"/>
+  <testcase name="noLocationGetsLongerThenBeeps" classname="app.pavlokguard.EngineTest" time="0.001"/>
+  <testcase name="fakedLocationDoesNotCount" classname="app.pavlokguard.EngineTest" time="0.0"/>
+  <testcase name="awayBeepsOnlyAfterTheGrace" classname="app.pavlokguard.EngineTest" time="0.001"/>
+  <testcase name="stayAway" classname="app.pavlokguard.EngineTest" time="0.0"/>
+  <testcase name="sameStartAndEndMeansAllDay" classname="app.pavlokguard.EngineTest" time="0.001"/>
+  <testcase name="oldFixDoesNotCount" classname="app.pavlokguard.EngineTest" time="0.0"/>
+  <testcase name="checkInCountsFromTheWindowStartThenFromEachPress" classname="app.pavlokguard.EngineTest" time="0.001"/>
+  <testcase name="windowEdges" classname="app.pavlokguard.EngineTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

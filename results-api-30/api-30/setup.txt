@@ -1,0 +1,20 @@
+
+== Phone: sdk_gphone_x86_64, Android 11
+
+== Installing
+Performing Streamed Install
+Success
+
+== Making it the device owner
+Success: Device owner set to package ComponentInfo{app.pavlokguard/app.pavlokguard.AdminReceiver}
+Active admin set to component {app.pavlokguard/app.pavlokguard.AdminReceiver}
+
+== Permissions
+granted ACCESS_FINE_LOCATION
+granted ACCESS_COARSE_LOCATION
+granted ACCESS_BACKGROUND_LOCATION
+granted WRITE_SECURE_SETTINGS
+Added: app.pavlokguard
+
+== Starting
+Done. Next: choose your Pavlok on the phone, under Watch.

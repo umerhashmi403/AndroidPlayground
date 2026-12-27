@@ -1,0 +1,25 @@
+Traceback (most recent call last):
+  File "/home/runner/work/AndroidPlayground/AndroidPlayground/pavlok-guard/ci/fake_watch.py", line 140, in <module>
+    asyncio.run(main(sys.argv[1]))
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/home/runner/work/AndroidPlayground/AndroidPlayground/pavlok-guard/ci/fake_watch.py", line 106, in main
+    async with await open_transport(TRANSPORT.format("watch")) as a, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/bumble/transport/__init__.py", line 100, in open_transport
+    transport = await _open_transport(scheme, spec)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/bumble/transport/__init__.py", line 188, in _open_transport
+    return await open_android_netsim_transport(spec)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/bumble/transport/android_netsim.py", line 470, in open_android_netsim_transport
+    port = int(port_str)
+           ^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '_'

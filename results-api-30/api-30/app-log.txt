@@ -1,0 +1,22 @@
+--------- beginning of kernel
+--------- beginning of main
+--------- beginning of system
+         1798389077.139  1507  1507 I PavlokGuard: Started
+         1798389077.354  1507  1614 I PavlokGuard: Phone locked down
+         1798389077.359  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389137.186  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389197.224  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389257.270  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389317.300  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389377.344  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389437.409  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389497.460  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389557.497  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389617.550  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389677.596  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389737.648  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389744.140  1507  1507 I PavlokGuard: Test settings loaded
+         1798389755.024  1507  1507 I PavlokGuard: Emergency exit started: 1 minutes to go
+         1798389799.185  1507  1614 I PavlokGuard: Phone beeped (watch not reachable): Test always: beeps for the whole window
+         1798389819.198  1507  1614 I PavlokGuard: Emergency exit finished: everything is unlocked and beeping is off
+         1798389819.313  1507  1614 I PavlokGuard: Phone released

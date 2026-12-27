@@ -1,0 +1,6 @@
+environment | INFO | sdk=33 screen=1080x2400 bluetooth=yes
+setup-script | PASS | the real setup script finished
+device-owner | PASS | User  0: admin=app.pavlokguard/.AdminReceiver,DeviceOwner,Affiliated
+starts | PASS | service running
+pretend-watch | FAIL | the pretend watch couldn't reach the virtual radio
+failures: 1

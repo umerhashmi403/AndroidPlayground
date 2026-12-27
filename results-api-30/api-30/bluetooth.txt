@@ -1,0 +1,267 @@
+Bluetooth Status
+  enabled: true
+  state: ON
+  address: 3C:5A:B4:01:02:03
+  name: sdk_gphone_x86_64
+  time since enabled: 00:12:30.183
+
+Enable log:
+  12-27 16:31:12  Enabled  due to SYSTEM_BOOT by android
+
+Bluetooth crashed 0 times
+
+0 BLE apps registered
+
+BluetoothManagerService:
+  mEnable:true
+  mQuietEnable:false
+  mEnableExternal:true
+  mQuietEnableExternal:false
+
+
+AdapterProperties
+  Name: sdk_gphone_x86_64
+  Address: 3C:5A:B4:01:02:03
+  BluetoothClass: 5a020c
+  ScanMode: SCAN_MODE_CONNECTABLE
+  ConnectionState: STATE_DISCONNECTED
+  State: ON
+  MaxConnectedAudioDevices: 5
+  A2dpOffloadEnabled: false
+  Discovering: false
+  DiscoveryEndMs: 0
+  Bonded devices:
+mSnoopLogSettingAtEnable = empty
+mDefaultSnoopLogSettingAtEnable = null
+
+AdapterState:
+ total records=4
+ rec[0]: time=12-27 16:31:13.269 processed=OffState org=OffState dest=TurningBleOnState what=3(0x3) BLE_TURN_ON
+ rec[1]: time=12-27 16:31:13.488 processed=TurningBleOnState org=TurningBleOnState dest=BleOnState what=7(0x7) BLE_STARTED
+ rec[2]: time=12-27 16:31:13.490 processed=BleOnState org=BleOnState dest=TurningOnState what=1(0x1) USER_TURN_ON
+ rec[3]: time=12-27 16:31:13.597 processed=TurningOnState org=TurningOnState dest=OnState what=5(0x5) BREDR_STARTED
+curState=OnState
+
+SilenceDeviceManager:
+  Address            | Is silenced?
+
+BluetoothDatabase:
+  Metadata Changes:
+
+Metadata:
+
+Profile: GattService
+  mAdvertisingServiceUuids:
+  mMaxScanFilters: 0
+
+Registered App
+  Scanner:
+  Client:
+  Server:
+
+
+GATT Scanner Map
+  Entries: 1
+
+  com.google.uid.shared:10122
+  LE scans (started/stopped)                                  : 2 / 2
+  Scan time in ms (active/suspend/total)                      : 11863 / 0 / 11863
+  Scan time with mode in ms (Opp/LowPower/Balanced/LowLatency): 0 / 0 / 0 / 11863
+  Scan mode counter (Opp/LowPower/Balanced/LowLatency)        : 0 / 0 / 0 / 2
+  Score                                                       : 11863
+  Total number of results                                     : 0
+  Last 2 scans                                                :
+    12-27 16:31:20 - 5867ms Filter 0 results (5) CB Regular Scan
+      └ Scan Config: [ ScanMode=LOW_LATENCY, callbackType=ALL_MATCHES ]
+      └ BluetoothLeScanFilter [ ServiceUuid=0000feaa-0000-1000-8000-00805f9b34fb ]
+      └ BluetoothLeScanFilter [ ServiceUuid=0000fea0-0000-1000-8000-00805f9b34fb ]
+      └ BluetoothLeScanFilter [ ManufacturerId=76 ManufacturerData=[2, 21] ManufacturerDataMask=[-1, -1] ]
+      └ BluetoothLeScanFilter [ ManufacturerId=224 ManufacturerData=[0, 0, 0] ManufacturerDataMask=[0, 0, -1] ]
+      └ BluetoothLeScanFilter [ ServiceUuid=0000fef3-0000-1000-8000-00805f9b34fb ]
+    12-27 16:31:35 - 5996ms Filter 0 results (5) CB Regular Scan
+      └ Scan Config: [ ScanMode=LOW_LATENCY, callbackType=ALL_MATCHES ]
+      └ BluetoothLeScanFilter [ ServiceUuid=0000feaa-0000-1000-8000-00805f9b34fb ]
+      └ BluetoothLeScanFilter [ ServiceUuid=0000fea0-0000-1000-8000-00805f9b34fb ]
+      └ BluetoothLeScanFilter [ ManufacturerId=76 ManufacturerData=[2, 21] ManufacturerDataMask=[-1, -1] ]
+      └ BluetoothLeScanFilter [ ManufacturerId=224 ManufacturerData=[0, 0, 0] ManufacturerDataMask=[0, 0, -1] ]
+      └ BluetoothLeScanFilter [ ServiceUuid=0000fef3-0000-1000-8000-00805f9b34fb ]
+
+GATT Client Map
+  Entries: 0
+
+GATT Server Map
+  Entries: 0
+
+GATT Handle Map
+  Entries: 0
+  Requests: 0
+
+Profile: HeadsetService
+  mMaxHeadsetConnections: 5
+  DefaultMaxHeadsetConnections: 5
+  mActiveDevice: null
+  isInbandRingingEnabled: false
+  isInbandRingingSupported: false
+  mInbandRingingRuntimeDisable: false
+  mAudioRouteAllowed: true
+  mVoiceRecognitionStarted: false
+  mVoiceRecognitionTimeoutEvent: null
+  mVirtualCallStarted: false
+  mDialingOutTimeoutEvent: null
+  mForceScoAudio: false
+  mCreated: true
+  mStarted: true
+  AudioManager.isBluetoothScoOn(): false
+  Telecom.isInCall(): false
+  Telecom.isRinging(): false
+
+Profile: A2dpService
+  mActiveDevice: null
+  mMaxConnectedAudioDevices: 5
+  codecConfigPriorities:
+    SBC: 1001
+    AAC: 2001
+    aptX: 3001
+    aptX HD: 4001
+    LDAC: 5001
+  mA2dpOffloadEnabled: false
+
+Profile: HidHostService
+  mTargetDevice: null
+  mInputDevices:
+
+Profile: PanService
+  mMaxPanDevices: 5
+  mPanIfName: bt-pan
+  mTetherOn: false
+  mPanDevices:
+
+Profile: BluetoothMapService
+  mRemoteDevice: null
+  sRemoteDeviceName: null
+  mState: 0
+  mAppObserver: com.android.bluetooth.map.BluetoothMapAppObserver@a1560c9
+  mIsWaitingAuthorization: false
+  mRemoveTimeoutMsg: false
+  mPermission: 0
+  mAccountChanged: false
+  mBluetoothMnsObexClient: null
+  mMasInstanceMap:
+    null : MasId: 0 Uri:null SMS/MMS:true
+  mEnabledAccounts:
+
+Profile: AvrcpTargetService:
+  List of MediaControllers: size=0
+  List of Browsers: size=0
+  Avrcp Active Player Events:
+  
+  Avrcp Audio Playback State Events:
+  
+  Avrcp Media Key Events:
+  
+  AvrcpVolumeManager:
+    mCurrentDevice: null
+    Current System Volume: 5
+    Device Volume Memory Map:
+      Device Address    : Device Name    : Vol : AbsVol
+    Avrcp Volume Events:
+
+Profile: HidDeviceService
+
+Profile: BluetoothOppService
+
+Profile: BluetoothPbapService
+
+Connection Events:
+  None
+
+Bond Events: 
+  Total Number of events: 0
+
+A2DP State:
+  TxQueue:
+  Counts (enqueue/dequeue/readbuf)                        : 0 / 0 / 0
+  Last update time ago in ms (enqueue/dequeue/readbuf)    : 0 / 0 / 0
+  Frames per packet (total/max/ave)                       : 0 / 0 / 0
+  Counts (flushed/dropped/dropouts)                       : 0 / 0 / 0
+  Counts (max dropped)                                    : 0
+  Last update time ago in ms (flushed/dropped)            : 0 / 0
+  Counts (underflow)                                      : 0
+  Bytes (underflow)                                       : 0
+  Last update time ago in ms (underflow)                  : 0
+  Enqueue deviation counts (overdue/premature)            : 0 / 0
+  Enqueue overdue scheduling time in ms (total/max/ave)   : 0 / 0 / 0
+  Enqueue premature scheduling time in ms (total/max/ave) : 0 / 0 / 0
+  Dequeue deviation counts (overdue/premature)            : 0 / 0
+  Dequeue overdue scheduling time in ms (total/max/ave)   : 0 / 0 / 0
+  Dequeue premature scheduling time in ms (total/max/ave) : 0 / 0 / 0
+
+A2DP Source State: Enabled
+  Active peer: 00:00:00:00:00:00
+
+A2DP Sink State: Disabled
+
+AVRCP Target Native Service: 0 devices
+
+Bluetooth Config:
+  Config Source: Original file
+  Devices loaded: 3
+  File created/tagged: 2026-12-27 16:27:36
+  File source: Empty
+
+Bluetooth HF Client BTA Statistics
+
+Bluetooth Wakelock Statistics:
+  Is acquired                    : false
+  Acquired/released count        : 59 / 59
+  Acquired/released error count  : 0 / 0
+  Last acquire/release error code: 0 / 0
+  Last acquired time (ms)        : 0
+  Acquired time min/max/avg (ms) : 0 / 25 / 1
+  Total acquired time (ms)       : 73
+  Total run time (ms)            : 749563
+
+Bluetooth Memory Allocation Statistics:
+  Total allocated/free/used counts : 1040 / 554 / 486
+  Total allocated/free/used octets : 400801 / 90197 / 310604
+
+Bluetooth Alarms Statistics:
+  Total Alarms: 1
+
+  Alarm : btm_ble_addr.refresh_raddr_timer (SINGLE)
+    Action counts (sched/resched/exec/cancel)      : 1 / 0 / 0 / 0
+    Deviation counts (overdue/premature)           : 0 / 0
+    Time in ms (since creation/interval/remaining) : 749437 / 764593 / 15156
+    Overdue scheduling time in ms (total/max/avg)  : 0 / 0 / 0
+    Premature scheduling time in ms (total/max/avg): 0 / 0 / 0
+
+Hearing Aid Manager:
+  Hearing Aid Audio HAL:
+    Counts (underflow)                                      : 0
+    Bytes (underflow)                                       : 0
+    Last update time ago in ms (underflow)                  : 0
+
+
+connection_manager state:
+	no Low Energy connection attempts
+
+BT Quality Report Events: 
+Event queue is empty.
+--- BEGIN:BTSNOOP_LOG_SUMMARY (8061 bytes in) ---
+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
+--- END:BTSNOOP_LOG_SUMMARY ---

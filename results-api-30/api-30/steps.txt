@@ -1,0 +1,9 @@
+[e2e 16:30:47] restarting mid-lock (123 s in)
+[e2e 16:32:18] 206 s of the lock left
+[e2e 16:37:28] couldn't find 'OK' on the screen
+[e2e 16:38:20] couldn't find 'Unlock with password' on the screen
+[e2e 16:39:04] couldn't find 'OK' on the screen
+[e2e 16:39:50] couldn't find 'OK' on the screen
+[e2e 16:40:32] couldn't find 'Unlock with password' on the screen
+[e2e 16:41:16] couldn't find 'OK' on the screen
+[e2e 16:42:24] couldn't find 'Lock again now' on the screen

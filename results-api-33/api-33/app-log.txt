@@ -1,0 +1,3 @@
+--------- beginning of main
+         1798388897.401  3394  3394 I PavlokGuard: Started
+         1798388898.635  3394  3492 I PavlokGuard: Phone released

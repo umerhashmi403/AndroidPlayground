@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.pavlokguard.ProtocolTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-27T16:25:58.561Z" hostname="runnervmee2he" time="0.012">
+  <properties/>
+  <testcase name="forgedPressIsRefused" classname="app.pavlokguard.ProtocolTest" time="0.005"/>
+  <testcase name="beepPacket" classname="app.pavlokguard.ProtocolTest" time="0.002"/>
+  <testcase name="encryptedPress" classname="app.pavlokguard.ProtocolTest" time="0.001"/>
+  <testcase name="junkIsIgnored" classname="app.pavlokguard.ProtocolTest" time="0.0"/>
+  <testcase name="timeCodesNeverGoDownAsTimesGoUp" classname="app.pavlokguard.ProtocolTest" time="0.001"/>
+  <testcase name="plainPress" classname="app.pavlokguard.ProtocolTest" time="0.0"/>
+  <testcase name="decryptsMoreThanOneBlock" classname="app.pavlokguard.ProtocolTest" time="0.0"/>
+  <testcase name="decryptsTheSpecExample" classname="app.pavlokguard.ProtocolTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
