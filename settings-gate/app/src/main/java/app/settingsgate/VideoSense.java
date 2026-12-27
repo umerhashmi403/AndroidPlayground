@@ -6,14 +6,17 @@ package app.settingsgate;
  * shrunken screenshots: a video keeps a good part of the window changing.
  *
  * With media sound playing a small moving part is enough (a video inside a page). Without sound it
- * takes a bigger one, so that a small animation or a sticker doesn't count. Readings taken while
+ * takes a bigger one to start with, so that a small animation or a sticker doesn't count. Readings taken while
  * the person scrolls say nothing either way. Pure, so the unit tests can run it.
  */
 final class VideoSense {
     /** Share of the window that must change between two readings. */
-    static final double WITH_SOUND = 0.06, SILENT = 0.20;
+    static final double WITH_SOUND = 0.05, SILENT = 0.10;
     /** A quiet scene: with sound still playing, video counts on for this long without movement. */
     static final long QUIET_MS = 6_000;
+    /** A silent video may move less than SILENT now and then: this much, for this long. */
+    static final double SILENT_ON = 0.03;
+    static final long SILENT_QUIET_MS = 3_500;
     /** The count starts over after this long without video. */
     static final long RESET_MS = 30_000;
     /** Longest gap credited between two readings. */
@@ -34,7 +37,10 @@ final class VideoSense {
         }
         boolean video = moving >= (sound ? WITH_SOUND : SILENT);
         if (video) lastMoving = at;
-        else video = sound && lastMoving >= 0 && at - lastMoving <= QUIET_MS;
+        else if (lastMoving >= 0) {
+            video = sound ? at - lastMoving <= QUIET_MS
+                    : moving >= SILENT_ON && at - lastMoving <= SILENT_QUIET_MS;
+        }
         if (video) {
             watched += step;
             lastVideo = at;

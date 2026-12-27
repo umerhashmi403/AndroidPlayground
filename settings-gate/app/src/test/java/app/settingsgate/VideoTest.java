@@ -168,14 +168,27 @@ public class VideoTest {
         watch(s, 0, 9, 0.30, true, false);
         assertEquals(12_000, s.watchedMs());
         s = new VideoSense();
-        watch(s, 0, 9, 0.10, true, false);   // a small one inside a page, with sound
+        watch(s, 0, 9, 0.07, true, false);   // a small one inside a page, with sound
         assertEquals(12_000, s.watchedMs());
         s = new VideoSense();
-        watch(s, 0, 9, 0.10, false, false);  // the same without sound: an animation, not counted
+        watch(s, 0, 9, 0.07, false, false);  // the same without sound: an animation, not counted
         assertEquals(0, s.watchedMs());
         s = new VideoSense();
         watch(s, 0, 9, 0.30, false, false);  // a silent video
         assertEquals(12_000, s.watchedMs());
+    }
+
+    @Test
+    public void aSilentVideoInAWebPageCounts() {
+        // Readings from Chrome playing a muted clip across the page (Android 15 test run).
+        double[] seen = {0.27, 0.14, 0.10, 0.11, 0.11, 0.13, 0.14, 0.23, 0.10, 0.09, 0.11, 0.08};
+        VideoSense s = new VideoSense();
+        for (int i = 0; i < seen.length; i++) s.reading(i * 1500L, seen[i], false, false);
+        assertEquals(16_500, s.watchedMs());
+        // A spinner or a small sticker never starts the count, however long it moves.
+        s = new VideoSense();
+        watch(s, 0, 200, 0.08, false, false);
+        assertEquals(0, s.watchedMs());
     }
 
     @Test

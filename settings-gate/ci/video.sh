@@ -105,6 +105,12 @@ play $VC; sleep 25
 if in_front $VC; then result video-other-app PASS "an app that isn't ticked played a video for 25 s"; else result video-other-app FAIL "now $(focus)"; fi
 home
 
+vid $VA --es mode still; sleep 4
+PIDG="$(sh_ pidof $PKG | awk '{print $1}')"
+cpu() { sh_ cat "/proc/$PIDG/stat" | awk '{print $14 + $15}'; }
+C0="$(cpu)"; sleep 30; C1="$(cpu)"; home; sleep 4; C2="$(cpu)"; sleep 30; C3="$(cpu)"
+result video-cost INFO "Settings Gate's processor time in 30 s: $(( (C1 - C0) * 10 )) ms while watching a covered app, $(( (C3 - C2) * 10 )) ms on the home screen"
+
 say "V5: other kinds of player"
 play $VA texture silent; T="$(gone_after $VA 60)"
 if [ "${T:-0}" -gt 0 ] 2> /dev/null; then result video-silent PASS "a silent full-screen video: closed after ${T} s"; else result video-silent FAIL "still playing after 60 s; $(last_reading $VA)"; fi
@@ -147,9 +153,10 @@ else result video-clock FAIL "closed after ${T:-never}; $S7"; fi
 
 say "V8: a restart (the clock still 6 h ahead)"
 adb reboot; sleep 5; wait_boot; sleep 25
-play $VA; T="$(gone_after $VA 90)"
+MAY_NOT_OPEN=yes; vid $VA --es mode still; sleep 2; T8="$(gone_after $VA 6)"; MAY_NOT_OPEN=   # closed a minute before the restart
+home; sleep 55; play $VA; T="$(gone_after $VA 90)"
 video_open user; S8="$(status)"; L8="$(field videoLasts)"; home
-if [ "${T:-0}" -gt 0 ] 2> /dev/null && echo "$S8" | grep -q "On now"; then result video-restart PASS "after a restart still on ($L8 left), and a video was closed after ${T} s"
+if [ "${T:-0}" -gt 0 ] 2> /dev/null && echo "$S8" | grep -q "On now"; then result video-restart PASS "after a restart still on ($L8 left); the app closed just before it was ${T8:+still closed}${T8:-open again}; a new video was closed after ${T} s"
 else result video-restart FAIL "closed after ${T:-never}; $S8"; fi
 adb root > /dev/null 2>&1; sleep 2; timeout 60 adb wait-for-device; sh_ "date @$(date +%s)" > /dev/null; sh_ settings put global auto_time 1 > /dev/null
 
@@ -168,7 +175,7 @@ video_open user; fill videoStartIn 30; fill videoLasts 60; fill videoAllowed 8; 
 save_video user wait; S10="$(status)"; home
 sleep 4; play $VA; sleep 20; IN=no; in_front $VA && IN=yes; home
 video_open user; fill videoStartIn 0; save_video user sooner; D10="$DLG"; S11="$(status)"; home
-E10="$(echo "$S10" | grep -oE 'ends [^.]*' | sed 's/ends //')"; E11="$(echo "$S11" | grep -oE 'until [^.]*' | sed 's/until //')"
+E10="$(echo "$S10" | grep -oE 'ends [^.]*' | head -1 | sed 's/ends //')"; E11="$(echo "$S11" | grep -oE 'On now, until [^.]*' | sed 's/On now, until //')"
 sleep 4; play $VA; T="$(gone_after $VA 60)"
 if echo "$S10" | grep -q "Starts " && [ "$IN" = yes ] && [ -n "$E10" ] && [ "$E10" = "$E11" ] && [ "${T:-0}" -gt 0 ] 2> /dev/null; then
   result video-start-sooner PASS "waiting 30 min a video played on; cut to 0, it was on at once (closed after ${T} s) and still ends at $E11"
@@ -203,8 +210,28 @@ result real-clip INFO "clip in the media store: ${ID:-not found}"
 if [ -n "$ID" ]; then
   real photos com.google.android.apps.photos -a android.intent.action.VIEW -d "$URI" -t video/mp4 -p com.google.android.apps.photos --grant-read-uri-permission
   real messages-share com.google.android.apps.messaging -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "$URI" -p com.google.android.apps.messaging --grant-read-uri-permission
-  dump > /dev/null; cp "$DUMP" "$OUT/real-after-messages.xml" 2> /dev/null
-  sh_ am start -a android.intent.action.SENDTO -d "sms:5551234567" -p com.google.android.apps.messaging > /dev/null; sleep 6; shot real-messages-chat; dump > /dev/null; cp "$DUMP" "$OUT/real-messages-chat.xml" 2> /dev/null; home
+  # Google Messages' own player, the way a person gets to it: attach the clip through the Files
+  # picker, then tap it. Every step's screen is kept, since the app changes often.
+  GM=com.google.android.apps.messaging
+  step_dump() { dump > /dev/null; cp "$DUMP" "$OUT/gm-$1.xml" 2> /dev/null; shot "gm-$1"; }
+  sh_ am start -a android.intent.action.SENDTO -d "sms:5551234567" -p $GM > /dev/null; sleep 6; step_dump chat
+  tap_node desc '(show attach content.*|.*attach.*content.*|.*more attach.*)' > /dev/null; sleep 3; step_dump attach
+  tap_node any '(files?|documents?|attach files?)' --up > /dev/null; sleep 4; step_dump files
+  tap_node any '(sgclip.*)' --up > /dev/null || { tap_node any '(videos?)' --up > /dev/null; sleep 2; tap_node any '(sgclip.*)' --up > /dev/null; }
+  sleep 5; step_dump attached
+  F0="$(focus)"
+  tap_node desc '(.*(video|attachment|preview|sgclip).*)' --clickable > /dev/null || tap_node any '(.*(video|sgclip|0:1).*)' --up > /dev/null
+  sleep 1; F1="$(focus)"; sh_ logcat -c > /dev/null 2>&1; T="$(gone_after $GM 40)"; shot gm-playing-end
+  readings | grep $GM > "$OUT/readings-real-gm-draft.txt"
+  result real-messages-draft INFO "attached through Files ($F0), tapped the clip ($F1): closed after ${T:-no} s; readings: $(sort -t' ' -k5 "$OUT/readings-real-gm-draft.txt" | tail -2 | cut -c1-120 | tr '\n' ';')"
+  home; sleep 66
+  sh_ am start -a android.intent.action.SENDTO -d "sms:5551234567" -p $GM > /dev/null; sleep 5; step_dump back
+  tap_node desc '(send.*(sms|mms|message|encrypted).*|send)' --clickable > /dev/null; sleep 6; step_dump sent
+  tap_node desc '(.*(video|play).*)' --clickable > /dev/null || tap_node any '(.*(video|play|0:1).*)' --up > /dev/null
+  sleep 1; F1="$(focus)"; sh_ logcat -c > /dev/null 2>&1; T="$(gone_after $GM 40)"; shot gm-sent-end
+  readings | grep $GM > "$OUT/readings-real-gm-sent.txt"
+  result real-messages-sent INFO "sent it, tapped it in the chat ($F1): closed after ${T:-no} s; readings: $(tail -2 "$OUT/readings-real-gm-sent.txt" | cut -c1-120 | tr '\n' ';')"
+  home
 fi
 ( cd "$HERE/../testapp/src/main/res/raw" && printf '<html><body style="margin:0"><h1>Video page</h1><video src="clip_silent.mp4" autoplay muted loop playsinline controls style="width:100%%"></video><p>text</p></body></html>' > /tmp/v.html && cp clip_silent.mp4 /tmp/clip_silent.mp4; cd /tmp && exec python3 -m http.server 8931 > /dev/null 2>&1 ) & SRV=$!
 sh_ "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" > /dev/null 2>&1
