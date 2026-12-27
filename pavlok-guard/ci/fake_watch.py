@@ -40,7 +40,11 @@ class Watch:
         self.dev = Device.with_hci(NAME, Address(WATCH), source, sink)
         self.dev.keystore = MemoryKeyStore()
         self.dev.pairing_config_factory = lambda c: PairingConfig(
-            sc=True, mitm=False, bonding=True, delegate=PairingDelegate(PairingDelegate.NO_OUTPUT_NO_INPUT))
+            sc=True, mitm=False, bonding=True, delegate=PairingDelegate(
+                PairingDelegate.NO_OUTPUT_NO_INPUT,
+                # No identity key: the emulator's radio then ignores a watch that shows its real address.
+                PairingDelegate.KeyDistribution.DISTRIBUTE_ENCRYPTION_KEY,
+                PairingDelegate.KeyDistribution.DISTRIBUTE_ENCRYPTION_KEY))
         beep = Characteristic("00001002-0000-1000-8000-00805f9b34fb", Characteristic.Properties.WRITE,
                               Characteristic.WRITEABLE | Characteristic.WRITE_REQUIRES_ENCRYPTION,
                               CharacteristicValue(write=self.beep))

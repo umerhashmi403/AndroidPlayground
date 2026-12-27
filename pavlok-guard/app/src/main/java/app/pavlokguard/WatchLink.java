@@ -38,8 +38,8 @@ final class WatchLink {
 
     enum State { OFF, WAITING, SCANNING, CONNECTING, PAIRING, READY }
 
-    private static final long CONNECT_MS = 25_000, PAIR_MS = 40_000, SCAN_MS = 25_000, WRITE_MS = 8_000;
-    private static final int REFUSALS_BEFORE_REPAIR = 2, PAIR_FAILS_BEFORE_UNPAIRED = 3;
+    private static final long CONNECT_MS = 15_000, PAIR_MS = 40_000, SCAN_MS = 25_000, WRITE_MS = 8_000;
+    private static final int REFUSALS_BEFORE_REPAIR = 2, UNREACHED_BEFORE_REPAIR = 3, PAIR_FAILS_BEFORE_UNPAIRED = 3;
 
     private final Context ctx;
     private final Handler h;
@@ -54,7 +54,9 @@ final class WatchLink {
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic beep;
     private boolean linkUp, mustScan, unpairedOk;
-    private int refusals, pairFails, tries;
+    /** Signal strength in the scan just before this connection attempt; 0 when there wasn't one. */
+    private int seenRssi;
+    private int refusals, unreached, pairFails, tries;
     private Done pending;
     private int left, inFlight;
     private Cfg burst;
@@ -93,7 +95,7 @@ final class WatchLink {
         if (!want.equals(address)) {
             address = want;
             drop();
-            refusals = pairFails = tries = 0;
+            refusals = unreached = pairFails = tries = 0;
             mustScan = unpairedOk = false;
             nextTry = 0;
             set(State.WAITING);
@@ -109,7 +111,7 @@ final class WatchLink {
             case OFF: set(State.WAITING); nextTry = now + 1000; break;
             case WAITING: if (now >= nextTry) begin(); break;
             case SCANNING: if (in > SCAN_MS) { stopScan(); retry("watch not found nearby"); } break;
-            case CONNECTING: if (in > CONNECT_MS) { mustScan = true; retry("connecting timed out"); } break;
+            case CONNECTING: if (in > CONNECT_MS) noLink("connecting timed out"); break;
             case PAIRING: if (in > PAIR_MS) pairFailed("timed out"); break;
             case READY:
         }
@@ -121,7 +123,7 @@ final class WatchLink {
         tries++;
         BluetoothDevice d = adapter.getRemoteDevice(address);
         // An unpaired watch must be seen in a scan first, or Android doesn't know its kind of address.
-        if (d.getBondState() == BluetoothDevice.BOND_BONDED && !mustScan) connect(d);
+        if (d.getBondState() == BluetoothDevice.BOND_BONDED && !mustScan) { seenRssi = 0; connect(d); }
         else scan();
     }
 
@@ -144,6 +146,8 @@ final class WatchLink {
                 if (state != State.SCANNING) return;
                 stopScan();
                 mustScan = false;
+                seenRssi = r.getRssi();
+                if (tries <= 3) store.log("Watch seen (" + seenRssi + " dBm)");
                 connect(r.getDevice());
             });
         }
@@ -218,7 +222,7 @@ final class WatchLink {
         }
         set(State.READY);
         readyAt = SystemClock.elapsedRealtime();
-        tries = pairFails = 0;
+        tries = unreached = pairFails = 0;
         store.log("Watch connected");
         readBattery();
     }
@@ -243,7 +247,19 @@ final class WatchLink {
             repair("status " + status);
             return;
         }
-        retry(was == State.READY ? null : "disconnected (" + status + ")");
+        if (was == State.CONNECTING && !wasUp) noLink("no connection (" + status + ")");
+        else retry(was == State.READY ? null : "disconnected (" + status + ")");
+    }
+
+    /**
+     * The connection never came up. If the watch is plainly there and still can't be reached time after time, the
+     * phone's idea of it is out of date, so start over with a new pairing.
+     */
+    private void noLink(String why) {
+        mustScan = true;
+        boolean bonded = adapter.getRemoteDevice(address).getBondState() == BluetoothDevice.BOND_BONDED;
+        if (bonded && seenRssi != 0 && seenRssi > -85 && ++unreached >= UNREACHED_BEFORE_REPAIR) repair(why);
+        else retry(why);
     }
 
     private static boolean authError(int status) {
@@ -286,7 +302,7 @@ final class WatchLink {
         store.log("The watch's pairing was reset (" + why + "); pairing again");
         BluetoothDevice d = adapter.getRemoteDevice(address);
         drop();
-        refusals = tries = 0;
+        refusals = unreached = tries = 0;
         mustScan = true;
         try {
             BluetoothDevice.class.getMethod("removeBond").invoke(d);

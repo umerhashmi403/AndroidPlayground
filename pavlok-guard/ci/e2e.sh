@@ -207,6 +207,7 @@ fi
 
 # --------------------------------------------------------------------------------------- restart
 say "restarting mid-lock ($((SECONDS - LOCKED_AT)) s in)"
+applog > "$OUT/app-log-before-restart.txt"; adb logcat -d -v threadtime > "$OUT/logcat-before-restart.txt"
 adb reboot; sleep 5; wait_boot; mark; [ "$BT" = yes ] && wmark
 check locked-after-restart "lock task mode: $(locktask), $((SECONDS - LOCKED_AT)) s after locking" wait_locked 40
 shot after-restart
