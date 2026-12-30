@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Upgrade scenario. Sourced by e2e.sh after setting up with the OLD Settings Gate APK (password
 # set, blocker protected). Updates in place to the new APK the way the README says (unlock app
 # installs, install over it) and checks that nothing was lost and the upgrade steps ran.

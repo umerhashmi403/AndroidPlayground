@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Video scenario (2.14). Sourced by e2e.sh once Settings Gate is set up and everything is locked.
 # The stand-ins: SG limit A plays videos in its own player, SG limit B plays music in the
 # background, SG limit C also plays videos but isn't covered at first.

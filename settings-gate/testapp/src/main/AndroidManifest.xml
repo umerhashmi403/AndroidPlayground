@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <application android:label="SG test blocker">
@@ -22,6 +23,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true" />
+        <!-- A bubble over other apps, shown from the background (the seams suite). -->
+        <receiver android:name=".PopReceiver" android:exported="true" />
         <service
             android:name=".ToneService"
             android:exported="false"

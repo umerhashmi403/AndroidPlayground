@@ -1,16 +1,8 @@
+# shellcheck shell=bash
 # Extended tests. Sourced by e2e.sh after setup: the blocker is protected, Settings is locked,
 # LD_APP is an app the lockdown pauses (also used here as the app with a daily limit).
 
-unlock_settings() { enter_password "$PW" d30 > /dev/null; tap_node id "$PKG:id/unlockSettings" > /dev/null; sleep 3; home; }
-unlock_apps() { unlock_apps_wait; home; }
 in_settingsish_or_pc() { is_settingsish "$1" || echo "$1" | grep -qE 'permissioncontroller|wellbeing'; }
-wait_lockdown() { for _ in $(seq 1 "${1:-25}"); do in_lockdown && return 0; sleep 1; done; return 1; }
-quick_rebooted() { local u; u="$(timeout 5 adb shell cut -d. -f1 /proc/uptime 2> /dev/null | tr -d '\r')"; [ -z "$u" ] || [ "$u" -lt "$1" ] 2> /dev/null; }
-find_scroll_any() { # selector... -> taps it, scrolling in the top half (clear of the keyboard)
-  for _ in $(seq 1 12); do tap_node "$@" && return 0; up_swipe; done
-  for _ in $(seq 1 8); do down_swipe; tap_node "$@" && return 0; done
-  return 1
-}
 
 # On an app's battery page: Android 14 lists Unrestricted there; 15 and later put it one page
 # further, under the "Allow background usage" row (its title, not its switch: the switch restricts).
@@ -361,11 +353,6 @@ lock_all
 # protected (E3) and has no active device admin.
 # ============================================================================================
 say "E3b: battery helper"
-open_status() {
-  open_app; tap_scroll id "$PKG:id/blockerStatus" > /dev/null
-  for _ in $(seq 1 10); do focus | grep -q StatusActivity && { sleep 3; return 0; }; sleep 0.5; done
-  return 1
-}
 if installed "$SIDELOAD"; then
   unlock_settings; home
   sh_ dumpsys deviceidle whitelist -"$SIDELOAD" > /dev/null
@@ -409,17 +396,6 @@ for p in com.google.android.calculator com.android.calculator2 com.google.androi
 done
 result limits-app INFO "limiting ${LIM_APP:-nothing} (the lockdown check watches ${LD_APP:-nothing})"
 [ -n "$LIM_APP" ] && sh_ pm grant "$LIM_APP" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1   # no first-run prompt
-open_limits() { # admin|user
-  if [ "$1" = admin ]; then
-    enter_password "$PW" admin
-    for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
-    tap_node id "$PKG:id/adminLimits" > /dev/null
-  else
-    open_app; tap_scroll id "$PKG:id/limits" > /dev/null
-  fi
-  for _ in $(seq 1 20); do focus | grep -q LimitsActivity && return 0; sleep 0.5; done
-  return 1
-}
 limit_value() { # current field text (empty = no limit)
   local t; t="$(node_attr desc "limit $LIM_APP" | grep -o "text='[^']*'" | sed "s/^text='//; s/'$//")"
   case "$t" in "no limit") echo "" ;; *) echo "$t" ;; esac
@@ -485,45 +461,6 @@ fi
 # ============================================================================================
 say "E4b: daily limits in depth"
 LIMA=app.sgtest.lima; LIMB=app.sgtest.limb; LIMC=app.sgtest.limc; TA=app.sgtest.TestActivity
-field_of() { # pkg -> its limit field's text on the open Limits screen (empty = no limit)
-  local n="" t
-  for _ in $(seq 1 8); do n="$(node_attr desc "limit $1")" && break; up_swipe; done
-  [ -n "$n" ] || for _ in $(seq 1 8); do down_swipe; n="$(node_attr desc "limit $1")" && break; done
-  [ -n "$n" ] || { echo "no-field"; return 1; }
-  t="$(echo "$n" | grep -o "text='[^']*'" | sed "s/^text='//; s/'$//")"
-  case "$t" in "no limit") echo "" ;; *) echo "$t" ;; esac
-}
-set_limits() { # admin|user "pkg=minutes ..." (nothing after = = no limit) -> "pkg=value" for each, read back after reopening
-  local kv p v
-  open_limits "$1" || { echo "not-opened"; return 1; }
-  for kv in $2; do
-    p="${kv%%=*}"; v="${kv#*=}"
-    find_scroll_any desc "limit $p" > /dev/null || continue
-    sh_ input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 1 6)) > /dev/null
-    [ -n "$v" ] && sh_ input text "$v" > /dev/null
-    sleep 0.5; hide_ime
-  done
-  find_scroll_any any '(save limits)' --clickable > /dev/null; sleep 1.5
-  tap_node any '(save)' --clickable > /dev/null && sleep 1.5
-  home; open_limits user > /dev/null
-  for kv in $2; do p="${kv%%=*}"; echo "$p=$(field_of "$p")"; done
-  home
-}
-lim_of() { echo "$1" | tr ' ' '\n' | grep "^$2=" | head -1 | cut -d= -f2-; }   # set_limits output, pkg
-limit_note() { # pkg -> title of Settings Gate's daily-limit notification for it (empty if none)
-  sh_ dumpsys notification --noredact | awk -v t="tag=limit:$1 " '
-    index($0, "NotificationRecord(") { on = index($0, t) > 0; if (on) seen = 1 }
-    on && /android\.title=/ { sub(/.*android\.title=[A-Za-z.]+ \(/, ""); sub(/\)[[:space:]]*$/, ""); print; done = 1; exit }
-    END { if (seen && !done) print "(showing; title not readable)" }'
-}
-wait_paused() { # pkg max-seconds -> seconds until paused (0 = not within the time)
-  local t0; t0=$(date +%s)
-  while [ $(( $(date +%s) - t0 )) -lt "$2" ]; do
-    [ "$(suspended_state "$1")" = true ] && { echo $(( $(date +%s) - t0 )); return 0; }
-    sleep 2
-  done
-  echo 0
-}
 task_line() { # pkg -> the line of the task its activity is in (the last task line before it)
   sh_ dumpsys activity activities | awk -v p=" $1/" '/Task\{[0-9a-f]+ #[0-9]+ /{t=$0} index($0, "ActivityRecord{") && index($0, p) && t != "" {print t; exit}'
 }
@@ -682,11 +619,6 @@ else result lockdown-after-forced-restart-release PASS "restored, then released 
 # stops; Blocker status lists both, and no lockdown starts.
 # ============================================================================================
 say "E6: foreground-service log"
-open_status() {
-  open_app; tap_scroll id "$PKG:id/blockerStatus" > /dev/null
-  for _ in $(seq 1 10); do focus | grep -q StatusActivity && { sleep 3; return 0; }; sleep 0.5; done
-  return 1
-}
 lock_all; in_lockdown && release_lockdown
 sh_ am start-foreground-service -n "$BLOCKER/app.sgtest.BlockerFgs" > /dev/null 2>&1; sleep 45
 sh_ am stopservice -n "$BLOCKER/app.sgtest.BlockerFgs" > /dev/null 2>&1; sleep 45
@@ -758,17 +690,6 @@ else result self-battery-release PASS "exemption back, lockdown released"; fi
 # ============================================================================================
 say "E7: blocker not running"
 lock_all; in_lockdown && release_lockdown
-tick_running() {
-  enter_password "$PW" admin
-  for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
-  focus | grep -q AdminActivity || return 1
-  find_scroll_any text '(running: accessibility service.*)' || return 1
-  sleep 0.5; dump && find_node text '(running: accessibility service.*)' | grep -q "checked=True\|checked=true" || return 1
-  find_scroll "$PKG:id/saveExpected" || return 1
-  sleep 1.5; tap_node any '(save anyway)' --clickable > /dev/null; sleep 1
-  for _ in $(seq 1 6); do node_attr id "$PKG:id/protectedStatus" | grep -q "running $BLOCKER_A11Y" && return 0; down_swipe; done
-  return 1
-}
 if tick_running; then result running-tick PASS "Running ticked for the blocker in Admin options and saved"; else result running-tick FAIL "couldn't tick and save Running ($(focus))"; fi
 home
 sh_ am broadcast -n "$BLOCKER/app.sgtest.Control" -a app.sgtest.STOP_A11Y > /dev/null 2>&1
@@ -877,28 +798,10 @@ fi
 # ============================================================================================
 say "E10: blocked sites"
 BROWSER=app.sgtest.browser
-CHROME=com.android.chrome
 if ! sh_ pm path "$CHROME" | grep -q package:; then
   result sites INFO "no Chrome on this image"
 else
-  # Chrome's first-run screens would cover the page: skip them (debuggable emulator only).
-  sh_ "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" > /dev/null
-  sh_ am set-debug-app --persistent "$CHROME" > /dev/null 2>&1
-  sh_ pm grant "$CHROME" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1   # no notification prompt
-  sh_ am force-stop "$CHROME" > /dev/null
-  chrome_page() { # url name -> blocked | open | other: <focus>
-    sh_ am start -W -a android.intent.action.VIEW -d "$1" -p "$CHROME" > /dev/null 2>&1; sleep 7
-    # Chrome's own first-use prompts (notifications, sign-in) sit over the page: dismiss them.
-    for _ in 1 2 3; do
-      dump > /dev/null
-      tap_node any '(no thanks|not now|skip|use without an account|got it)' --clickable > /dev/null || break
-      sleep 2
-    done
-    dump > /dev/null; cp "$DUMP" "$OUT/sites-$2.xml"; shot "sites-$2"
-    if grep -qiE "BLOCKED_BY_ADMINISTRATOR|is blocked|blocked by your|doesn.t allow you to view" "$DUMP"; then echo blocked
-    elif focus | grep -q "$CHROME"; then echo open
-    else echo "other: $(focus)"; fi
-  }
+  chrome_ready
   B0="$(suspended_state "$BROWSER")"
   P0="$(chrome_page https://www.example.com/page before)"; home   # Chrome is running from here on
   open_app; tap_scroll id "$PKG:id/sites" > /dev/null

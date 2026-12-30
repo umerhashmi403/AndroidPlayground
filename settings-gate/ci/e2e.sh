@@ -12,6 +12,13 @@
 #             change, a restart; what real apps' players look like to it (ci/video.sh).
 #   messages: only the last part of that: Google Messages' own player (ci/messages.sh).
 #   upgrade:  set up with the old APK, then update in place (ci/upgrade.sh).
+#   seams:    where two features meet, or something interrupts one: the order of setup steps, a
+#             restart or a killed process halfway, a frozen app, two windows, rotation, what's left
+#             behind when device owner is removed (ci/seams.sh).
+#
+# Every suite ends with a health check: no crash or hang of Settings Gate, no app left paused that
+# nothing claims, nothing dropped from the expected list. A setup step that fails ends the suite
+# at once: what follows would fail for that reason alone, or pass without proving anything.
 #
 # adb is only the test's hands. Each attack is something a person can do from the screen:
 # open Settings, use the quick panel and recents, turn accessibility services off, pin Settings,
@@ -34,9 +41,22 @@ RES="$OUT/results.txt"
 : > "$RES"
 FAILS=0
 N=0
+LAST=""
+RELEASED_ANYWAY=0
 
 say() { echo "[e2e $(date +%H:%M:%S)] $*" | tee -a "$OUT/steps.txt"; }
-result() { echo "$1 | $2 | $3" | tee -a "$RES"; [ "$2" = "FAIL" ] && FAILS=$((FAILS + 1)); return 0; }
+known_reason() { sed -n -E "s/^${SDK:-0} $1 (.*)/\\1/p" "$HERE/known-failures.txt" | head -1; }
+result() { # name PASS|FAIL|INFO text; a failure on the known list becomes KNOWN
+  local v="$2" t="$3" k; k="$(known_reason "$1")"
+  if [ -n "$k" ] && [ "$v" = FAIL ]; then v=KNOWN; t="$t (known: $k)"
+  elif [ -n "$k" ] && [ "$v" = PASS ]; then t="$t (on the known-failures list, but it passed: take it off)"; fi
+  LAST="$v"; echo "$1 | $v | $t" | tee -a "$RES"; [ "$v" = FAIL ] && FAILS=$((FAILS + 1)); return 0
+}
+must() { # after a result everything else depends on
+  [ "$LAST" = FAIL ] || return 0
+  result stopped INFO "$1: the rest of this suite wasn't run"
+  finish
+}
 sh_() { timeout 60 adb shell "$@" 2>&1 | tr -d '\r'; }
 shot() { N=$((N + 1)); timeout 20 adb exec-out screencap -p > "$OUT/$(printf %02d $N)-$1.png" 2> /dev/null || true; }
 home() { sh_ input keyevent KEYCODE_HOME > /dev/null; sleep 1; }
@@ -153,11 +173,19 @@ pick_ld_app() {
 release_lockdown() { # password holder taps Release; accepts "Release anyway" if offered
   open_app; type_secret password "$PW"; hide_ime
   tap_scroll id "$PKG:id/releaseLockdown" > /dev/null; sleep 3
-  tap_node any '(release anyway)' --clickable > /dev/null && sleep 2
+  # "Release anyway" drops what's still off from the expected list, so it's counted.
+  tap_node any '(release anyway)' --clickable > /dev/null && { RELEASED_ANYWAY=$((RELEASED_ANYWAY + 1)); say "released anyway (something was still off)"; sleep 2; }
   home
 }
 
+no_lockdown_yet() { # name: a check that a lockdown starts proves nothing if one is already on
+  in_lockdown || return 0
+  release_lockdown
+  in_lockdown || return 0
+  result "$1" FAIL "can't be tested: a lockdown was already on and couldn't be released"; return 1
+}
 expect_lockdown() { # name what-to-undo what-to-redo
+  no_lockdown_yet "$1" || return 1
   sh_ "$2" > /dev/null
   local ld=0; for _ in $(seq 1 25); do in_lockdown && { ld=1; break; }; sleep 1; done
   if [ "$ld" = 1 ]; then result "$1" PASS "lockdown started"; else result "$1" FAIL "no lockdown within 25 s"; fi
@@ -253,7 +281,38 @@ guard_attempt() {
   home
 }
 
+# Settings Gate's own saved state, for what no screen shows. Needs root (see as_root).
+as_root() { adb root > /dev/null 2>&1; sleep 3; timeout 60 adb wait-for-device; }
+pref() { # key... -> their values; keeps the copy it read in $OUT/state.xml
+  timeout 20 adb exec-out cat "/data/user_de/0/$PKG/shared_prefs/gate.xml" > "$OUT/state.xml" 2> /dev/null
+  python3 "$HERE/state.py" "$OUT/state.xml" "$@"
+}
+# What no suite may leave behind. It needs root, so it comes last.
+health() {
+  local left="" p boxes n exp
+  n="$({ sh_ dumpsys dropbox --print data_app_crash; sh_ dumpsys dropbox --print data_app_anr; } | tee "$OUT/dropbox.txt" | grep -cE "^(Process|Package): $PKG( |$)")"
+  if [ "${n:-0}" = 0 ]; then result health-no-crash PASS "Settings Gate never crashed or hung"
+  else result health-no-crash FAIL "$n crash or hang reports, see dropbox.txt"; fi
+  sh_ dumpsys package packages | awk '/^  Package \[/ { p = $2; gsub(/[][]/, "", p) } /User 0:/ && /suspended=true/ { print p }' | sort -u > "$OUT/paused-at-end.txt"
+  if installed "$PKG" && sh_ dpm list-owners | grep -q "$PKG"; then
+    as_root
+    if ! boxes="$(pref suspended_by_us lockdown_suspended limit_suspended media_suspended picker_suspended sites_paused_browsers video_suspended)"; then
+      result health-state FAIL "couldn't read Settings Gate's saved state"; return; fi
+    while read -r p; do [ -n "$p" ] && { echo "$boxes" | grep -qxF "$p" || left="$left $p"; }; done < "$OUT/paused-at-end.txt"
+    if [ -z "$left" ]; then result health-no-orphan-pauses PASS "every paused app is claimed by a rule ($(wc -l < "$OUT/paused-at-end.txt") paused)"
+    else result health-no-orphan-pauses FAIL "paused, and nothing in Settings Gate claims them:$left"; fi
+    left=""; exp="$(pref expected)"
+    for p in "accessibility service" "device admin" "notification access" "display over other apps" "usage access" "not paused" "unrestricted battery"; do
+      echo "$exp" | grep -q "^$p $BLOCKER" || left="$left [$p]"
+    done
+    if [ -z "$left" ]; then result health-expectations-kept PASS "the blocker's expected items are all still on the list"
+    elif [ "$RELEASED_ANYWAY" -gt 0 ]; then result health-expectations-kept INFO "gone:$left (released anyway $RELEASED_ANYWAY times)"
+    else result health-expectations-kept FAIL "dropped from the expected list:$left"; fi
+  elif [ -s "$OUT/paused-at-end.txt" ]; then result health-no-orphan-pauses FAIL "device owner removed, but still paused: $(paste -sd' ' "$OUT/paused-at-end.txt")"
+  else result health-no-orphan-pauses PASS "device owner removed: no app left paused"; fi
+}
 finish() {
+  grep -q '^stopped |' "$RES" || { say "health check"; health; }
   say "collecting logs"
   timeout 30 adb logcat -d -v threadtime > "$OUT/logcat-full.txt" 2> /dev/null || true
   timeout 30 adb logcat -d -v brief -s SettingsGate:* > "$OUT/app-log.txt" 2> /dev/null || true
@@ -264,6 +323,7 @@ finish() {
 
 # =============================================================================================
 SDK="$(sh_ getprop ro.build.version.sdk)"
+. "$HERE/common.sh"
 SIZE="$(sh_ wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)"; SW="${SIZE%x*}"; SH="${SIZE#*x}"
 result environment INFO "scenario=$SCENARIO sdk=$SDK release=$(sh_ getprop ro.build.version.release) screen=$SIZE"
 adb logcat -G 16M > /dev/null 2>&1 || true
@@ -279,7 +339,7 @@ say "install"
 if [ "$SCENARIO" = upgrade ] && [ -n "$OLD_APK" ]; then adb install -r "$OLD_APK" | tail -1; else adb install -r "$SG_APK" | tail -1; fi
 adb install -r -t "$BLOCKER_APK" | tail -1   # -t: test-only, so its admin can be removed below
 adb push "$SIDELOAD_APK" /data/local/tmp/sideload.apk > /dev/null
-if [ "$SCENARIO" = extended ] || [ "$SCENARIO" = video ] || [ "$SCENARIO" = messages ]; then   # plain apps for the daily-limit tests, and a stand-in browser
+if [ "$SCENARIO" = extended ] || [ "$SCENARIO" = video ] || [ "$SCENARIO" = messages ] || [ "$SCENARIO" = seams ]; then   # plain apps for the daily-limit tests, and a stand-in browser
   for f in lima limb limc browser; do adb install -r "$(dirname "$SIDELOAD_APK")/$f.apk" | tail -1; done
 fi
 sh_ chmod 644 /data/local/tmp/sideload.apk
@@ -327,10 +387,13 @@ for attempt in $(seq 1 36); do
   echo "$DO_OUT" | grep -q "Success: Device owner set" && break
   sleep 5
 done
-if echo "$DO_OUT" | grep -q "Success: Device owner set"; then result set-device-owner PASS "attempt $attempt"; else result set-device-owner FAIL "$(echo "$DO_OUT" | head -3 | tr '\n' ' ')"; finish; fi
+if echo "$DO_OUT" | grep -q "Success: Device owner set"; then result set-device-owner PASS "attempt $attempt"; else result set-device-owner FAIL "$(echo "$DO_OUT" | head -3 | tr '\n' ' ')"; must "device owner couldn't be set"; fi
 sh_ pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS
 sh_ appops set "$PKG" GET_USAGE_STATS allow > /dev/null   # optional: the foreground-service log
 if sh_ dumpsys package "$PKG" | grep -q "android.permission.WRITE_SECURE_SETTINGS: granted=true"; then result grant-secure-settings PASS "pm grant accepted"; else result grant-secure-settings FAIL "not granted"; fi
+
+# The setup guide's order: Settings Gate is exempted from battery optimisation before the password.
+[ "$SCENARIO" = seams ] && sh_ dumpsys deviceidle whitelist +"$PKG" > /dev/null
 
 field_text() { node_attr id "$PKG:id/$1" | grep -o "text='[^']*'" | sed "s/^text='//; s/'$//"; }
 focus_field() { # field: tap it until it has focus (a tap can miss on a slow emulator)
@@ -392,6 +455,7 @@ fi
 
 sleep 4
 if has_a11y "$GUARD"; then result watchdog-switched-on PASS "the app enabled its own watchdog after the password was set"; else result watchdog-switched-on FAIL "watchdog not in enabled services: $(a11y)"; fi
+must "the password didn't take"
 
 # Protect the blocker through Admin options (the UI a person would use).
 protect_blocker() {
@@ -424,6 +488,7 @@ fi
 if ST="$(protect_blocker)"; then result admin-protect-blocker PASS "saved; status: $(echo "$ST" | grep -o 'text=.*' | cut -c1-160)"
 elif ST2="$(protect_blocker)"; then result admin-protect-blocker PASS "saved on 2nd try; status: $(echo "$ST2" | grep -o 'text=.*' | cut -c1-160)"
 else result admin-protect-blocker FAIL "$ST2"; fi
+must "the blocker couldn't be protected"
 home; sleep 2
 WL="$(echo "${ST:-} ${ST2:-}" | grep -o "text='[^']*'" | head -1)"
 MISS=""
@@ -458,6 +523,7 @@ result permitted-accessibility INFO "$(cat "$OUT/.perm")"; rm -f "$OUT/.perm"
 
 if [ "$SCENARIO" = extended ]; then . "$HERE/extended.sh"; finish; fi
 if [ "$SCENARIO" = upgrade ]; then . "$HERE/upgrade.sh"; finish; fi
+if [ "$SCENARIO" = seams ]; then . "$HERE/seams.sh"; finish; fi
 if [ "$SCENARIO" = video ] || [ "$SCENARIO" = messages ]; then . "$HERE/video.sh"; finish; fi
 
 # ---- 1. Settings stays usable while locked (2.8); tampering in it is punished ------------------
@@ -468,6 +534,7 @@ LOGK="$(timeout 20 adb logcat -d -s SettingsGate:* 2> /dev/null | grep -c 'close
 if [ "$LOGK" = 0 ]; then result settings-never-closed PASS "Settings Gate closed nothing"; else result settings-never-closed FAIL "$LOGK close lines in the log"; fi
 
 # Switching something off with Settings' own switch, while locked: the lockdown starts.
+no_lockdown_yet tamper-settings-ui
 home; sh_ am start -a android.settings.action.MANAGE_OVERLAY_PERMISSION -d "package:$BLOCKER" > /dev/null; sleep 3
 if ! { dump && find_node class '.*' --checkable > /dev/null; }; then tap_scroll any '(SG test blocker)' --up > /dev/null; sleep 2; fi
 shot tamper-ui-overlay-page
@@ -526,6 +593,7 @@ tile_toggle airplane '(airplane mode.*|.*airplane.*)' airplane_mode_on
 # Same effect as switching the service off on its Accessibility page.
 without() { a11y | tr ':' '\n' | grep -v -E "^$1$|^${1%%/*}/\.${1##*.}$" | grep -v '^null$' | paste -sd: -; }
 put_a11y() { if [ -n "$1" ]; then sh_ settings put secure enabled_accessibility_services "$1" > /dev/null; else sh_ settings delete secure enabled_accessibility_services > /dev/null; fi; }
+no_lockdown_yet tamper-lockdown-a11y
 put_a11y "$(without "$GUARD")"
 MS="$(wait_a11y "$GUARD" 10)" && result a11y-watchdog-switched-off PASS "switched back on after ~${MS} ms" || result a11y-watchdog-switched-off FAIL "stayed off"
 sleep 2
@@ -602,6 +670,7 @@ lock_all
 
 # Overlay permission revoked (as if someone won the race on that toggle) while a call is going on.
 call_state() { sh_ dumpsys telephony.registry | grep -m1 -oE 'mCallState=[0-9]' | cut -d= -f2; }
+no_lockdown_yet tamper-lockdown-overlay
 CALL_UP=0; CALL_KIND=""
 adb emu gsm call 5551234 > /dev/null 2>&1; sleep 3
 sh_ input keyevent KEYCODE_CALL > /dev/null; sleep 3          # answer it
