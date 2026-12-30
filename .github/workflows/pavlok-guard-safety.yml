@@ -11,6 +11,19 @@ permissions:
   contents: read
 
 jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash pavlok-guard/ci/test_host.sh
+
   setup:
     strategy:
       fail-fast: false
@@ -30,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 33]
+        api: [30, 31, 33]
     defaults:
       run:
         working-directory: pavlok-guard
