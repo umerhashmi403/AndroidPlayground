@@ -32,6 +32,8 @@ class SetupTest(unittest.TestCase):
         (self.root / (apk or "PavlokGuard.apk")).touch()
         log = self.root / "calls.txt"
         log.write_text("")
+        injected = self.root / "injected.txt"
+        injected.unlink(missing_ok=True)
         env = dict(os.environ, SETUP_SCENARIO=scenario, ADB=str(self.adb))
         if WIN:
             # Exclude platform-tools even if the machine has a real adb.exe.
@@ -46,6 +48,9 @@ class SetupTest(unittest.TestCase):
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         calls = [line.split("\t") for line in log.read_text().splitlines()]
         self.assertTrue(calls, run.stdout)
+        if scenario not in ("fresh", "existing"):
+            self.assertTrue(injected.exists(), f"Fake adb did not inject {scenario}")
+            self.assertEqual(scenario, injected.read_text())
         self.assertEqual(["get-state"], calls[0])
         return calls, run.stdout
 
