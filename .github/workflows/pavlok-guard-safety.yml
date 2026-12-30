@@ -23,3 +23,59 @@ jobs:
         with:
           persist-credentials: false
       - run: python pavlok-guard/ci/test_setup.py
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 33]
+    defaults:
+      run:
+        working-directory: pavlok-guard
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare a disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          img="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          yes | "$tools/sdkmanager" --licenses >/dev/null || true
+          for i in 1 2 3; do
+            "$tools/sdkmanager" "platforms;android-35" "build-tools;34.0.0" "emulator" "platform-tools" "$img" > sdk.log 2>&1 && break
+            tail -5 sdk.log
+            sleep 5
+          done
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n safety -k "$img" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd safety -no-window -noaudio -no-snapshot \
+            -gpu swiftshader_indirect -no-boot-anim -camera-back none > emulator.log 2>&1 &
+      - name: Build app and run unit tests
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleDebug
+      - name: GPS, heat and crash recovery
+        env:
+          GUARD_DISPOSABLE_AVD: 'yes'
+        run: |
+          timeout 180 adb wait-for-device || { tail -40 emulator.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$k" 0; done
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          python3 -u ci/test_safety.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Diagnostics and shutdown
+        if: always()
+        run: |
+          timeout 15 adb logcat -d -s PavlokGuard:I AndroidRuntime:E | tail -140 || true
+          timeout 10 adb emu kill || true
