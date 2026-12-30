@@ -39,7 +39,11 @@ Run `bash ci/test_host.sh` with JDK 17 or newer. The script compiles the product
 
 Use the workflow for Android 11, 12 and 13. The tests provision the app as device owner and deliberately
 crash it, so the runner requires an explicitly disposable, fresh emulator on port 5554.
-It uses the existing debug APK, keeps adb available and runs with emulator audio disabled.
+It keeps adb available and runs with emulator audio disabled. Android 11 and 12 use
+the regular debug APK with `am crash`. On Android 13 the shell request left the process
+alive. The workflow temporarily adds a deliberate exception to the debug receiver on
+that runner, restores the file after building and never distributes the test APK.
+The production handler and release code are unchanged.
 
 - Feed GPS fixes inside, outside and back inside the same place. Opposite rules must alternate
   by name on the home screen. A missing fix or an inactive service cannot satisfy this check.
@@ -48,6 +52,8 @@ It uses the existing debug APK, keeps adb available and runs with emulator audio
   retained blocksets and the home screen after reopening the app.
 - Set both a password and a timed lock. Trigger five separate uncaught exceptions. Relaunch
   the activity after each process exits, verify the first four locks, then check full release.
+  Check the release reason in Android logcat. Report persistence of the in-app log separately,
+  since its asynchronous write can be lost when the process exits.
 - On Android 13, use the existing simulated Bluetooth watch to check whether a second
   five-beep command reaches the watch after a heat release. Confirm release while only
   one write has arrived. A missed timing window fails separately.

@@ -88,6 +88,22 @@ jobs:
             -gpu swiftshader_indirect -no-boot-anim -camera-back none > emulator.log 2>&1 &
       - name: Build app and run unit tests
         run: |
+          # On API 33 the shell crash request left the device-owner process running.
+          # Add a delayed exception only to this worker's disposable debug receiver.
+          if [ "${{ matrix.api }}" = 33 ]; then
+            receiver=app/src/debug/java/app/pavlokguard/DebugReceiver.java
+            cp "$receiver" "$RUNNER_TEMP/DebugReceiver.java"
+            trap 'cp "$RUNNER_TEMP/DebugReceiver.java" "$receiver"' EXIT
+            sed -i '/@Override public void onReceive(Context c, Intent i) {/a\
+                    if (i.getBooleanExtra("testCrash", false)) {\
+                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {\
+                            throw new RuntimeException("CI crash probe");\
+                        }, 250);\
+                        return;\
+                    }' "$receiver"
+            grep -q 'CI crash probe' "$receiver"
+            echo GUARD_CRASH_PROBE=yes >> "$GITHUB_ENV"
+          fi
           ./gradlew --no-daemon testReleaseUnitTest assembleDebug
           grep '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml
       - name: GPS, heat and crash recovery

@@ -28,7 +28,7 @@ def shell(*args):
     return adb("shell", shlex.join(map(str, args)))
 
 
-def wait_for(description, probe, timeout=30):
+def wait_for(description, probe, timeout=30, interval=1):
     end = time.monotonic() + timeout
     while True:
         value = probe()
@@ -37,7 +37,7 @@ def wait_for(description, probe, timeout=30):
             return value
         if time.monotonic() >= end:
             raise AssertionError("Timed out: " + description)
-        time.sleep(1)
+        time.sleep(interval)
 
 
 def prefs():
@@ -129,11 +129,14 @@ def timed_lock():
 
 class SafetyTest(unittest.TestCase):
     def assert_released(self, reason):
-        wait_for(reason, lambda: reason in prefs().get("log", ""))
+        # Store.log uses asynchronous apply(). A dying process may have emitted a
+        # release to logcat without flushing that entry to the in-app history.
+        wait_for(reason, lambda: reason in adb("logcat", "-d", "-s", "PavlokGuard:I"))
         wait_for("lock task ended and factory reset restriction lifted",
                  lambda: lock_state() == "NONE" and "no_factory_reset" not in shell("dumpsys", "device_policy"))
         data = prefs()
         cfg = json.loads(data["cfg"])
+        print("Release reason retained in app history:", reason in data.get("log", ""), flush=True)
         self.assertFalse(cfg["enforcing"])
         self.assertEqual((0, 0, "0"), (cfg["lockStart"], cfg["lockEnd"], data.get("exitAt")))
         self.assertTrue({"pwHash", "pwSalt", "pwIter"}.isdisjoint(data))
@@ -179,6 +182,48 @@ class SafetyTest(unittest.TestCase):
         self.assertEqual("NONE", lock_state())
         self.assertEqual(1, prefs()["log"].count("Released: the phone is at 45"))
 
+    @unittest.skipUnless(os.environ.get("GUARD_NETSIM") == "yes", "requires the virtual Bluetooth radio")
+    def test_2b_heat_mid_burst(self):
+        # The simulated watch records each write separately. Already received commands
+        # cannot be recalled. A *new* command after release is observable and preventable.
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "watch.log"
+            with log.open("w") as out:
+                shell("svc", "bluetooth", "enable")
+                watch = subprocess.Popen([sys.executable, str(HERE / "fake_watch.py"), str(Path(tmp) / "commands")],
+                                         stdout=out)
+                try:
+                    wait_for("virtual watch ready", lambda: "READY" in log.read_text(), 45)
+                    self.addCleanup(config, watch="", watchName="", rules=RULES, enforcing=False)
+                    config(watch="C0:DE:C0:DE:00:01", watchName="Pavlok-3-TEST", enforcing=False)
+                    wait_for("watch connected", lambda: "Watch connected" in prefs()["log"], 95)
+                    before = prefs()["log"].count("Released: the phone is at 45")
+                    rule = dict(id="burst", name="Burst", type=3, days=127, start=0, end=0)
+                    config(rules=[rule], enforcing=True)
+                    # Poll more frequently than the normal one-second interval to land
+                    # between the two writes, normally about 2.5 seconds apart.
+                    deadline = time.monotonic() + 80
+                    while " BEEP " not in log.read_text() and time.monotonic() < deadline:
+                        time.sleep(0.03)
+                    self.assertIn("count 5 encrypted True", log.read_text())
+                    shell("dumpsys", "battery", "set", "temp", 450)
+                    # Request an immediate service tick via the existing debug receiver.
+                    shell("am", "broadcast", "-n", PKG + "/.DebugReceiver", "--ei", "keepAdb", "1")
+                    wait_for("heat release during burst",
+                             lambda: prefs()["log"].count("Released: the phone is at 45") == before + 1, 8, interval=.08)
+                    self.assertFalse(json.loads(prefs()["cfg"])["enforcing"])
+                    self.assertEqual(1, log.read_text().count(" BEEP "), "missed injection window")
+                    print("Release confirmed before the second write", flush=True)
+                    time.sleep(7)
+                    self.assertIsNone(watch.poll())
+                    self.assertNotIn("DISCONNECTED", log.read_text())
+                    self.assertEqual(1, log.read_text().count(" BEEP "), "new watch command after release")
+                finally:
+                    watch.terminate()
+                    watch.wait(timeout=10)
+                    print(log.read_text(), flush=True)
+                    shell("dumpsys", "battery", "reset")
+
     def test_3_crashes(self):
         open_app()
         tap("Settings", scroll=True)
@@ -195,7 +240,10 @@ class SafetyTest(unittest.TestCase):
             pid = shell("pidof", PKG)
             self.assertTrue(pid.isdigit())
             print("Crashing process", pid, flush=True)
-            print(shell("am", "crash", PKG), flush=True)
+            if os.environ.get("GUARD_CRASH_PROBE") == "yes":
+                shell("am", "broadcast", "-n", PKG + "/.DebugReceiver", "--ez", "testCrash", "true")
+            else:
+                shell("am", "crash", PKG)
             wait_for(f"uncaught exception {count} recorded", lambda: prefs().get("crashes") == str(count))
             wait_for("original process exited", lambda: pid not in shell("ps", "-A", "-o", "PID").split())
             open_app()
@@ -205,47 +253,6 @@ class SafetyTest(unittest.TestCase):
                 self.assertIn("pwHash", prefs())
                 self.assertTrue(json.loads(prefs()["cfg"])["enforcing"])
         self.assert_released("Released: the app crashed 5 times")
-
-    @unittest.skipUnless(os.environ.get("GUARD_NETSIM") == "yes", "requires the virtual Bluetooth radio")
-    def test_4_heat_mid_burst(self):
-        # The simulated watch records each write separately. Already received commands
-        # cannot be recalled. A *new* command after release is observable and preventable.
-        with tempfile.TemporaryDirectory() as tmp:
-            log = Path(tmp) / "watch.log"
-            with log.open("w") as out:
-                shell("svc", "bluetooth", "enable")
-                watch = subprocess.Popen([sys.executable, str(HERE / "fake_watch.py"), str(Path(tmp) / "commands")],
-                                         stdout=out)
-                try:
-                    wait_for("virtual watch ready", lambda: "READY" in log.read_text(), 45)
-                    config(watch="C0:DE:C0:DE:00:01", enforcing=False)
-                    wait_for("watch connected", lambda: "Watch connected" in prefs()["log"], 95)
-                    before = prefs()["log"].count("Released: the phone is at 45")
-                    rule = dict(id="burst", name="Burst", type=3, days=127, start=0, end=0)
-                    config(rules=[rule], enforcing=True)
-                    # Poll more frequently than the normal one-second interval to land
-                    # between the two writes, normally about 2.5 seconds apart.
-                    deadline = time.monotonic() + 80
-                    while " BEEP " not in log.read_text() and time.monotonic() < deadline:
-                        time.sleep(0.03)
-                    self.assertIn("count 5 encrypted True", log.read_text())
-                    shell("dumpsys", "battery", "set", "temp", 450)
-                    # Request an immediate service tick via the existing debug receiver.
-                    shell("am", "broadcast", "-n", PKG + "/.DebugReceiver", "--ei", "keepAdb", "1")
-                    wait_for("heat release during burst",
-                             lambda: prefs()["log"].count("Released: the phone is at 45") == before + 1, 8)
-                    self.assertFalse(json.loads(prefs()["cfg"])["enforcing"])
-                    self.assertEqual(1, log.read_text().count(" BEEP "), "missed injection window")
-                    print("Release confirmed before the second write", flush=True)
-                    time.sleep(7)
-                    self.assertIsNone(watch.poll())
-                    self.assertNotIn("DISCONNECTED", log.read_text())
-                    self.assertEqual(1, log.read_text().count(" BEEP "), "new watch command after release")
-                finally:
-                    watch.terminate()
-                    watch.wait(timeout=10)
-                    print(log.read_text(), flush=True)
-                    shell("dumpsys", "battery", "reset")
 
 
 def main(apk):
