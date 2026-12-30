@@ -1,0 +1,25 @@
+name: Pavlok Guard safety checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/pavlok-guard-safety]
+    paths:
+      - 'pavlok-guard/**'
+      - '.github/workflows/pavlok-guard-safety.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python pavlok-guard/ci/test_setup.py
