@@ -62,19 +62,10 @@ CAPS="$(guard_caps)"   # 128: may take screenshots
 if [ $(( ${CAPS:-0} & 128 )) -ne 0 ]; then result video-capability PASS "the watchdog may take screenshots (capabilities $CAPS)"
 else result video-capability FAIL "capabilities ${CAPS:-not shown}"; fi
 
-say "V0b: Android 15 and later draw behind the title bar: each screen's first line has to be below it"
-BAD=""; SEEN=""
-for b in limits sites media video blockerStatus settingsFile; do
-  open_app; tap_scroll id "$PKG:id/$b" > /dev/null; sleep 1.5; dump > /dev/null
-  R="$(python3 "$HERE/top.py" "$DUMP")"; SEEN="$SEEN $b: $R;"; case "$R" in ok*) ;; *) BAD="$BAD $b" ;; esac
-  shot "top-$b"
-done
-home
 if [ "$SCENARIO" = messages ]; then   # only Google Messages' own player, in less time
   open_video user; fill videoStartIn 0; fill videoLasts 90; fill videoAllowed 10; fill videoClosedFor 1; tick every; save_video user messages; status; home
   put_clip; . "$HERE/messages.sh"; return
 fi
-if [ -z "$BAD" ]; then result screens-top PASS "$SEEN"; else result screens-top FAIL "hidden behind the title bar:$BAD ($SEEN)"; fi
 
 say "V1: without anything planned a video plays on"
 play $VA; sleep 25

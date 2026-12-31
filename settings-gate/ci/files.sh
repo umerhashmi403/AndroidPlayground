@@ -5,20 +5,31 @@
 LIMA=app.sgtest.lima; LIMB=app.sgtest.limb; LIMC=app.sgtest.limc
 . "$HERE/filescreen.sh"
 
-# ---- 0. a field low on the screen has to stay in view when the keyboard comes up ------------------------
-# On Android 16 and 17 it didn't until 2.15. The other suites scroll a field up before typing in it, so
-# they never saw it.
+# ---- 0. what the title bar, the system bars and the keyboard leave free ------------------------------
+# Android 15 and later draw a screen behind all of them. The first line has to start below the title
+# bar, and a field low on the screen has to stay in view when the keyboard comes up: on Android 16 and
+# 17 it didn't until 2.15. The other suites scroll a field up before typing in it, so they never saw it.
+BAD=""; SEEN=""
+for b in main limits sites media video blockerStatus settingsFile admin; do
+  case $b in main) open_app ;; admin) open_admin ;; *) open_app; tap_scroll id "$PKG:id/$b" > /dev/null ;; esac
+  sleep 1.5; [ $b = main ] && for _ in 1 2 3 4; do down_swipe; done
+  dump; R="$(python3 "$HERE/top.py" "$DUMP" "$SH")"; SEEN="$SEEN $b: $R;"; case "$R" in ok*) ;; *) BAD="$BAD $b" ;; esac
+  shot "top-$b"
+done
+home
+if [ -z "$BAD" ]; then result screens-top PASS "$SEEN"; else result screens-top FAIL "behind the title bar or the system bars:$BAD ($SEEN)"; fi
 keyboard_check() { # name -> on an open screen: taps a field in the lower part, looks where it went
   local xy="" at
   for _ in $(seq 1 14); do dump; xy="$(python3 "$FY" field "$DUMP" $((SH * 70 / 100)) $((SH * 92 / 100)))" && break; xy=""; up_swipe; done
-  if [ -z "$xy" ]; then result "$1" INFO "no text field in the lower part of this screen"; return; fi
-  sh_ input tap $xy > /dev/null; sleep 3; dump
-  sh_ dumpsys input_method | grep -q 'mInputShown=true' || { result "$1" INFO "the keyboard didn't come up"; return; }
-  if at="$(python3 "$FY" typing "$DUMP")"; then result "$1" PASS "tapped at ${xy#* }, still in view at $at above the keyboard"
-  else result "$1" FAIL "tapped at ${xy#* }: the keyboard came up over it"; fi
+  if [ -z "$xy" ]; then result "$1" FAIL "no text field found in the lower part of this screen"; return; fi
+  sh_ input tap $xy > /dev/null; sleep 3
+  sh_ dumpsys input_method | grep -q 'mInputShown=true' || { result "$1" FAIL "the keyboard did not come up"; return; }
+  above_keyboard && at=PASS || at=FAIL; shot "$1"
+  result "$1" $at "tapped at ${xy#* }; $AT"
 }
 open_limits user; keyboard_check keyboard-limits; home
 open_admin; keyboard_check keyboard-admin; home
+[ "${ONLY:-}" = S0 ] && return 0   # "only": "S0" stops here, "S3" after section 3
 
 # ---- 1. saving: by anyone, and nothing secret in it ---------------------------------------------
 say "saving"
@@ -56,8 +67,8 @@ if echo "$PV" | grep -q "⚠ Unblock news.example.net" && echo "$PV" | grep -q "
   result files-looser-marked PASS "the preview marks what gets looser: $(echo "$PV" | tr '\n' ' ' | cut -c1-260)"
 else result files-looser-marked FAIL "$(echo "$PV" | tr '\n' ' ' | cut -c1-300)"; fi
 import_with "" 1; A="$(state)"; import_with "wrong-password-1" 2; B="$(state)"; FA="$(pref fails)"
-if [ "$HIDDEN" = 0 ] && [ "$TYPED" = yes ]; then result files-field-visible PASS "the password field stays in view above the keyboard"
-else result files-field-visible FAIL "tapping the password field put the keyboard over it"; fi
+if [ -z "$HIDDEN" ] && [ "$TYPED" = yes ]; then result files-field-visible PASS "the password field stays in view above the keyboard ($AT)"
+else result files-field-visible FAIL "the keyboard came up over the password field:$HIDDEN typed: ${TYPED:-no}"; fi
 if [ "$S0" = "$S1" ]; then result files-needs-password FAIL "couldn't stage it: nothing was changed first"
 elif [ "$A" = "$S1" ] && [ "$B" = "$S1" ] && [ "$FA" = 1 ]; then result files-needs-password PASS "nothing changed without the password or with a wrong one, which counted as a wrong attempt"
 else result files-needs-password FAIL "no password: $(differs "$S1" "$A") wrong password: $(differs "$S1" "$B") wrong attempts counted: $FA"; fi
@@ -69,7 +80,7 @@ elif [ "$(pref fails)" = 0 ]; then result files-import-enforced PASS "the other 
 else result files-import-enforced FAIL "wrong attempts still $(pref fails)"; fi
 home
 
-[ "${ONLY:-}" = S3 ] && return 0   # "only": "S3" stops here
+[ "${ONLY:-}" = S3 ] && return 0
 
 # ---- 4. a file with something in every part, edited by hand --------------------------------------------
 say "every kind of setting"

@@ -106,12 +106,21 @@ def main():
             if y2 - y1 < 20:
                 continue
             if cmd == "typing" and n.get("focused") == "true":
-                print(f"{y1}-{y2}")
-                return 0
+                # Being in the dump isn't enough: Android lists a field that's behind the keyboard too.
+                print(f"field at {y1}-{y2}, keyboard from {args[1]}")
+                return 0 if y2 <= int(args[1]) else 1
             if cmd == "field" and int(args[1]) <= (y1 + y2) // 2 <= int(args[2]):
                 print((x1 + x2) // 2, (y1 + y2) // 2)
                 return 0
+        if cmd == "typing":
+            print("the field being typed in isn't on the screen at all")
         return 1
+    elif cmd == "keyboard":   # reads `dumpsys window` -> the y where the keyboard starts
+        tops = [int(m[1]) for m in re.finditer(r"[tT]ype=ime\b[^\n]*?[fF]rame=\[-?\d+,(-?\d+)\]\[\d+,(\d+)\][^\n]*?[vV]isible=true", sys.stdin.read())
+                if int(m[1]) < int(m[2]) and int(m[1]) > 0]
+        if not tops:
+            return 1
+        print(min(tops))
     return 0
 
 

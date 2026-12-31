@@ -25,7 +25,7 @@ def check(matrix):
         if not isinstance(e, dict) or set(e) - {"only"} != {"api", "scenario", "rep"}:
             return f"each entry needs api, scenario and rep, and may have only: {e}"
         if "only" in e and (e["scenario"] not in ("seams", "files") or not all(p[:1] == "S" and p[1:].isdigit() for p in e["only"].split())):
-            return f'only is for seams ("S2 S3": just these) and files ("S3": up to there): {e}'
+            return f'only is for seams ("S2 S3": just these) and files ("S0" or "S3": up to there): {e}'
         if e["api"] not in APIS:
             return f"api has to be one of {sorted(APIS)}: {e}"
         if e["scenario"] not in SCENARIOS:

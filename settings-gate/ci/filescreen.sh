@@ -36,14 +36,20 @@ pick() { # name -> picks it in the file picker; its text is then in INFO
 # Typing the password can fail without a sound (the field was behind the keyboard at first), and a check
 # that nothing was imported would then pass for nothing: TYPED says whether it's really there.
 TYPED=""
+# Whether the field being typed in is wholly above the keyboard; AT says where both are. The keyboard's
+# place is asked of Android, and when it can't be told that's no pass.
+above_keyboard() {
+  local top; dump; top="$(sh_ dumpsys window | tee "$OUT/window-state.txt" | python3 "$FY" keyboard)" || { AT="can't tell where the keyboard is"; return 1; }
+  AT="$(python3 "$FY" typing "$DUMP" "$top")"
+}
 give_password() { # password -> types it on the file screen
   TYPED=""
   find_scroll "$PKG:id/filePassword" > /dev/null || { look no-field; return 1; }
-  sleep 1; dump; find_node id "$PKG:id/filePassword" > /dev/null || { look field-hidden; HIDDEN=$((HIDDEN + 1)); }
+  sleep 2; above_keyboard || { look field-hidden; HIDDEN="$HIDDEN $AT;"; }
   type_secret filePassword "$1"; hide_ime
   [ "$(item filePassword | grep -o '•' | wc -l)" = "${#1}" ] && TYPED=yes || { look not-typed; return 1; }
 }
-HIDDEN=0
+HIDDEN=""
 press_import() { tap_scroll id "$PKG:id/fileImport" > /dev/null; }
 import_with() { # password, or "" for none [looks] -> 0 when the screen then says there's nothing left to change
   if [ -n "$1" ]; then give_password "$1" || return 1; fi
