@@ -1,4 +1,4 @@
-# Settings Gate 2.14.0
+# Settings Gate 2.14.1
 
 A device-owner app for Android 10–17 (built for a Samsung Galaxy S24 FE, SM-S721U1). It replaces Family Link's
 install approvals and punishes tampering with your blocker apps:
@@ -15,7 +15,8 @@ install approvals and punishes tampering with your blocker apps:
   is unlocked. 2.9.2: when an unlock ends it re-applies the rules itself, without waiting for the
   relock alarm (Samsung can hold back a sleeping app's alarms). 2.9.3: during a Settings unlock the
   countdown notification names anything expected that's off, since relocking then starts the
-  lockdown, and *Lock now* asks first.
+  lockdown, and *Lock now* asks first. 2.14.1: its main work never waits for another app or for
+  Android's list of windows, so a frozen app in front, or a phone still busy starting, can't hold it up.
 - **Restart on pinning.** If anything is pinned while Settings is locked, or something is still pinned
   when an unlock ends, the phone restarts. Pinning Settings is the usual way to beat
   accessibility-based blockers like StayFocused and AppLock. Pinning is also switched off at setup.
@@ -91,7 +92,8 @@ install approvals and punishes tampering with your blocker apps:
   closes the app and keeps it closed for so many minutes. **Anyone can start a plan. Once saved it
   can only get stricter without the password**: start sooner, last longer, allow less video, close
   for longer, cover more apps. Loosening or cancelling needs the password. Starting sooner doesn't
-  end it sooner. Notifications from a closed app still arrive.
+  end it sooner. Notifications from a closed app still arrive. 2.14.1: while the phone rings or is in
+  a call, a closed app can show its call screen; it's closed again afterwards.
 
 The password unlocks **Settings** (the tamper checks, the date and default-apps rules and the paused
 list) and **app installs and uninstalls** separately, each for 5–60 minutes. Both relock on a timer, with *Lock now*, and on every restart. Quick-panel toggles (Wi-Fi,
@@ -279,7 +281,10 @@ Common errors:
   *Capture screen*. Since 2.14 a capture includes the internal names of the items on screen.
 - **Blocked sites:** *Blocked sites (add only)* on the main screen. Type a site (`example.com`, or a
   full address: it's trimmed to the site) and tap *Block*. A site covers its subdomains (`www.`,
-  `m.`); a path (`youtube.com/shorts`) blocks just that part. Unblocking is in Admin options ›
+  `m.`); a path (`youtube.com/shorts`) blocks just that part. 2.14.1: capitals in a path count
+  (`youtube.com/@SomeName`; the lower-case spelling is blocked along with it), and for a link to one
+  page (`youtube.com/watch?v=…`) it asks whether to block *only this page* or *every page* there.
+  Paths with capitals saved before 2.14.1 lost them: add those again. Unblocking is in Admin options ›
   *Blocked sites (any change)*. A tab that already shows the site keeps it until it's reloaded.
 - **Photos and videos:** *Photos and videos (block only)* on the main screen lists your apps. Each
   has *Block photos and videos* (apps that ask for that access) and *Pause the photo picker while
@@ -475,7 +480,9 @@ Not visible to Settings Gate, so not watched:
   DNS server would answer outside the filter), and an app with its own built-in DNS service could
   get past the VPN. Proxies such as Google Translate's page proxy (`translate.goog`) can show a
   blocked site from another address, so add those too if needed. A browser on the protected-apps
-  list can't be paused.
+  list can't be paused. If Chrome is closed when a page is blocked, the first page it opens next can
+  still be that one (probably because Chrome reads its list a moment after it starts). From then on
+  it's blocked. Whole sites aren't affected, since the VPN blocks those by name.
 - **Checked by hand on one Galaxy phone only** (S24 FE, One UI 8.5). The automated tests run on
   Google's Android 15, 16 and 17 emulators.
 
@@ -489,8 +496,10 @@ password holder, or delete it** if you never plan to update.
 
 ## Removing it
 
-Admin options › **Remove device owner**. That unlocks everything, clears the rules, switches the
-watchdog off and gives up device ownership. Then uninstall Settings Gate like any other app.
+Admin options › **Remove device owner**. That unlocks everything, clears the rules, unpauses every app,
+shows hidden ones, takes the site filter's VPN away, switches the watchdog off and gives up device
+ownership. (Until 2.14.1 other browsers, hidden apps and the VPN could be left behind.) Then uninstall
+Settings Gate like any other app.
 
 ## Building from source
 
@@ -504,7 +513,7 @@ keyAlias=settingsgate
 keyPassword=...
 ```
 
-Package: `app.settingsgate` (v2.14.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
+Package: `app.settingsgate` (v2.14.1) · min Android 10 (API 29) · target API 35 · no third-party libraries.
 
 ## Tests
 
@@ -516,13 +525,28 @@ and C) to put daily limits on and a stand-in browser for the blocked-sites check
 have a video player of their own (2.14). The tests drive the screen the way a user would. A run
 started by hand can name just the suites it wants.
 
-Results for 2.14.0 (December 27, 2026), from the last full run on Android 15, 16 and 17. The run did
-the main suite twice per version, plus the video, extended, upgrade and adb cut-off tests.
+**How the tests are run (changed in 2.14.1).** Up to 2.14.0 there were 83 runs: 740 emulator jobs, about
+270 emulator hours. Going back over them showed what they had missed and wasted:
 
-**Main suite (88 checks):**
+| What the history showed | What changed |
+|---|---|
+| No run was ever green: the stock Wi-Fi tile fails on Android 17 every time, so a red run said nothing. | Failures that are understood are listed in `ci/known-failures.txt` and shown as KNOWN. Anything else turns the run red. |
+| 34 jobs made up 768 of the 1,229 failed checks. Most had failed a setup step and then ran on for 12.8 hours in all. | A suite stops at a failed setup step. It also waits for the emulator to calm down first: just after a start, Google's own apps can hang and put a box over the screen. |
+| A page that didn't open because a tap missed went unnoticed: the next taps went nowhere, and the check blamed Settings Gate. | Every page is opened by one helper that makes sure it's there, and tries again if not. |
+| 79 of 310 checks had never failed once, and nobody had checked that they could. The first-password lockdown went unnoticed from 2.2 to 2.13 because tests started from a lockdown that was already on. | A run can build an older version of the app and test it with today's tests (`app_ref`), so a new check is first seen failing on the version with the bug. Lockdown checks first make sure none is on. |
+| All 16 bugs fixed in 2.14.1 sat between features: the order of setup steps, a restart in the middle of something, turning the phone, a frozen app, two windows, removal. No suite looked there. | A new suite, `ci/seams.sh`, does only that. |
+| Problems outside what a check looks at went unseen. | Every suite ends with a health check: no crash or hang of Settings Gate, no app left paused that no rule claims, and nothing dropped from the expected list. |
+| 45.8 hours went on testing code on `main` that had just been tested on the branch, and 6.9 on README changes. | A full pass leaves a mark for that exact code; a run that finds the mark skips the emulators. READMEs don't count as code. |
+| Typing mistakes in scripts and run settings cost whole runs. | Scripts and settings are checked before anything is built. |
 
-- Android 15 and 16 passed every check, in both runs.
-- Android 17 passed every check except the stock Wi-Fi tile, which disconnects instead of switching Wi-Fi off.
+Results for 2.14.1 (December 30, 2026), from the last full run on Android 15, 16 and 17: the main suite
+(twice on 17), plus the seams, video, extended, upgrade and adb cut-off suites. It was the first run
+that ended green.
+
+**Main suite (90 checks):**
+
+- Android 15 and 16 passed every check.
+- Android 17 passed every check in both runs except the stock Wi-Fi tile (KNOWN), which disconnects instead of switching Wi-Fi off.
 - What they cover:
   - Settings opens and stays open while locked; switching display over other apps off with Settings' own switch started the lockdown.
   - Notification access, alarms and modify system settings switched off each started the lockdown.
@@ -533,11 +557,41 @@ the main suite twice per version, plus the video, extended, upgrade and adb cut-
   - Both install rules switched off in Admin options allowed an APK to install with everything else locked.
   - Battery exemption removed while locked: lockdown. The blocker's own *Remove permissions if unused* switched on: no lockdown, since Android keeps it off for every app on a device-owner phone.
 
-**Upgrade from 2.5 to 2.14.0, in place on a set-up phone:** all 32 checks on 15, 16 and 17, including
+**Upgrade from 2.5 to 2.14.1, in place on a set-up phone:** all 35 checks on 15, 16 and 17, including
 the installing rule lifted for updates afterwards, with sideloading still blocked, and the
 screenshot permission video blocking needs, there right after the update.
 
 **adb cut-off on 17:** setting the password cut adb off.
+
+**Seams suite (new in 2.14.1).** A review of the code had turned up 16 likely bugs. Each check below first ran
+against 2.14.0, where it failed on Android 15, 16 and 17, and then against 2.14.1, where all 38 of the
+suite's checks passed on all three:
+
+| Check | 2.14.0 | 2.14.1 |
+|---|---|---|
+| Protected apps saved after Settings Gate was exempted from battery optimisation; exemption then removed | its own battery check had been dropped, so no lockdown | lockdown |
+| *Release anyway*, with a second permission switched off after the question came up | the second one was dropped from the expected list too, without a word | only the listed one is given up; the other starts the lockdown again |
+| Restore session: one item comes back as another goes off | the button still named the first | the button names the one that's off |
+| A blocker's service that crashed four times in a row | reconnected, and switched on again in the middle of that | one reconnect, running again after 9–13 s |
+| A limit raised after its 5-minute warning | no second warning | warned again |
+| Phone turned sideways on the password versions of *Daily limits*, *Blocked sites*, *Photos and videos* and *Video blocking* | all four closed | all four stay open |
+| A video with a small second window of the same app over it | not closed within 40 s | closed after 9–10 s |
+| A closed app showing a chat bubble from the background | Back was pressed in the app in front | the app in front stays open |
+| A closed app's call screen | closed | stays open; closed again after hanging up |
+| A frozen app in front while a blocker's service is switched off | back on after 17–19 s | back on after 0.05–0.7 s |
+| `www.example.com/Some/Page` blocked | opened | blocked |
+| `www.example.com/watch?v=AbC` blocked as one page | every `/watch` page was blocked | only that one is |
+| Settings Gate killed while releasing a lockdown | 90 s later apps still paused and calls still blocked | finished as soon as it's back |
+| A DNS answer too big for one packet, through the site filter | timed out after 10 s | 1,018 bytes came through |
+| *Remove device owner* with a site blocked and a new app hidden | other browser still paused, VPN still on | nothing left behind |
+
+One bug could be shown only in part: a restore session could drop an item that went off in the instant it
+finished. The same code did it with *Release anyway* (second row), but three finishes per run with a
+permission switching on and off several times a second never hit that instant.
+
+The suite also found one nobody had listed. Right after the watchdog connects, Android can take up to 5
+seconds to list the windows on screen, and the watchdog asked twice on its main thread: on a busy
+emulator it hung for 10 seconds, and Android reported it as not responding. It now waits on a thread of its own.
 
 **Video blocking (2.14, all passed on 15, 16 and 17), 10 seconds of video allowed unless noted:**
 
@@ -643,6 +697,7 @@ while the photo picker's package was paused:
 
 **Fixed along the way:**
 
+- 2.14.1: the 16 bugs in the seams table above, and the hang found with them. After the update, a dropped battery check for Settings Gate itself comes back on its own if it's still exempt. Blocked pages with capitals have to be added again.
 - 2.14: setting the password for the first time started a lockdown at once. Settings Gate switches its own watchdog on at that moment, and took finding it off for tampering. It ended like any other lockdown, and went unnoticed because the tests start lockdowns soon afterwards anyway. A phone that's already set up isn't affected.
 - 2.14: on Android 15 and later, the first lines of *Daily limits*, *Blocked sites*, *Photos and videos*, *Blocker status* and the restore screen were hidden behind the title bar, and the keyboard covered the end of the lists. Each screen now starts below the bar; a test checks all but the restore screen.
 - 2.12: Android 17 reports a permission that adb granted past the policy as still denied, so Settings Gate now checks the grant itself before deciding it's denied. Giving access back now clears the policy whatever state it's in.

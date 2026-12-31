@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Upgrade scenario. Sourced by e2e.sh after setting up with the OLD Settings Gate APK (password
 # set, blocker protected). Updates in place to the new APK the way the README says (unlock app
 # installs, install over it) and checks that nothing was lost and the upgrade steps ran.
@@ -6,8 +7,7 @@ OLDV="$(sh_ dumpsys package "$PKG" | grep -m1 -oE 'versionName=[^ ]+' | cut -d= 
 result upgrade-from INFO "set up with Settings Gate $OLDV"
 # Save the guard list once, as someone who had edited it would have (the upgrade adds Digital
 # Wellbeing to a saved list).
-enter_password "$PW" admin
-for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+open_admin
 find_scroll "$PKG:id/savePackages" > /dev/null; sleep 1.5; home
 guard_attempt upgrade-before-settings -a android.settings.SETTINGS
 
@@ -39,8 +39,7 @@ if eff_has no_install_apps; then result upgrade-updates-allowed FAIL "the instal
 elif eff_has no_install_unknown_sources_globally; then result upgrade-updates-allowed PASS "installing rule lifted for updates; sideloading still blocked"
 else result upgrade-updates-allowed FAIL "the sideloading rule went off"; fi
 
-enter_password "$PW" admin
-for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+open_admin
 if focus | grep -q AdminActivity; then
   result upgrade-password-kept PASS "the old password opens Admin options"
   ST="$(node_attr id "$PKG:id/protectedStatus" | tr '\n' ' ')"

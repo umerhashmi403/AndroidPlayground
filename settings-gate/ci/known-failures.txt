@@ -1,0 +1,5 @@
+# Checks that are known to fail for a reason that isn't Settings Gate's, one per line:
+# <sdk> <check> <reason>
+# They're reported as KNOWN and don't fail the run, so a red run always means something new.
+# If one of them passes, the result says so: take it off the list.
+37 quick-panel-wifi the stock tile on Android 17 disconnects from the network instead of switching Wi-Fi off

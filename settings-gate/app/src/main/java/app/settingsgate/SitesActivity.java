@@ -55,7 +55,8 @@ public class SitesActivity extends Activity {
                 : "Anyone can block a site. Unblocking one needs the password (Admin options › "
                         + "Blocked sites). ")
                 + "Chrome shows its own \"blocked\" page instead of the site. A site blocks its "
-                + "subdomains too (www., m.), and a path (example.com/shorts) blocks just that part. "
+                + "subdomains too (www., m.), and a path (example.com/shorts) blocks just that part, "
+                + "capitals included. A link to one page (…/watch?v=…) can block just that page. "
                 + "While any site is blocked, every other browser is paused, Samsung Internet "
                 + "included, and Settings Gate's always-on VPN stops every other app from reaching "
                 + "it by name (paths are Chrome's alone).");
@@ -154,10 +155,24 @@ public class SitesActivity extends Activity {
             toast("Type a site like example.com (several: separate them with spaces).");
             return;
         }
-        List<String> fresh = new ArrayList<>(parsed);
-        fresh.removeAll(Sites.sites(this));
-        if (fresh.isEmpty()) {
+        List<String> fresh = fresh(parsed), pages = fresh(Sites.parse(text, true));
+        if (fresh.isEmpty() && pages.isEmpty()) {
             toast("Already blocked.");
+            return;
+        }
+        String warning = admin ? "" : "Only the password holder can unblock "
+                + (fresh.size() <= 1 ? "it." : "them.");
+        if (!pages.equals(fresh)) {
+            // A link to one page: just that one, or everything at that address?
+            AlertDialog.Builder b = new AlertDialog.Builder(this)
+                    .setTitle("Only this page?")
+                    .setMessage("Only this page: " + String.join(", ", pages)
+                            + (fresh.isEmpty() ? "" : "\n\nEvery page: " + String.join(", ", fresh)
+                            + ", whatever comes after the \"?\".") + (admin ? "" : "\n\n" + warning))
+                    .setNeutralButton("Cancel", null)
+                    .setPositiveButton("Only this page", (d, w) -> add(field, pages));
+            if (!fresh.isEmpty()) b.setNegativeButton("Every page", (d, w) -> add(field, fresh));
+            b.show();
             return;
         }
         if (admin) {
@@ -166,11 +181,16 @@ public class SitesActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Block " + String.join(", ", fresh) + "?")
-                .setMessage("Only the password holder can unblock "
-                        + (fresh.size() == 1 ? "it." : "them."))
+                .setMessage(warning)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Block", (d, w) -> add(field, fresh))
                 .show();
+    }
+
+    private List<String> fresh(List<String> sites) {
+        List<String> out = new ArrayList<>(sites);
+        out.removeAll(Sites.sites(this));
+        return out;
     }
 
     private void add(EditText field, List<String> sites) {

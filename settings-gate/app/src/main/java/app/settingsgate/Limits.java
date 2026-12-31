@@ -113,6 +113,9 @@ final class Limits {
             }
             for (String p : refused) result.put(p, before.get(p));
             Gate.prefs(c).edit().putString(K_LIMITS, formatLimits(result)).commit();
+            // An app whose limit was raised (or removed) gets its 5-minute warning again (2.14.1).
+            Set<String> warned = Gate.getSet(c, K_WARNED);
+            if (warned.removeAll(loosened(before, result))) Gate.putSet(c, K_WARNED, warned);
             Log.i(Gate.TAG, "daily limits saved" + (withPassword ? " with the password" : "")
                     + (refused.isEmpty() ? "" : "; refused without the password: " + refused));
         }

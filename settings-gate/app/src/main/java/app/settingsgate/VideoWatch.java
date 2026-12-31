@@ -16,7 +16,6 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.text.SimpleDateFormat;
@@ -31,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 /**
  * Notices a video playing in an app that video blocking covers (2.14; the rules are in
@@ -47,11 +47,13 @@ final class VideoWatch {
 
     /** One covered app's window at the time of a reading. */
     private static final class Win {
+        final int id;
         final String pkg;
         final Rect bounds = new Rect();
         final List<Rect> above = new ArrayList<>();   // windows drawn over it
 
-        Win(String pkg) {
+        Win(int id, String pkg) {
+            this.id = id;
             this.pkg = pkg;
         }
     }
@@ -59,9 +61,12 @@ final class VideoWatch {
     private final AccessibilityService service;
     private final Handler handler;
     private final Runnable onClose;
+    private final WindowOwners owners;
+    private final Supplier<List<AccessibilityWindowInfo>> onScreen;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Map<String, VideoSense> senses = new HashMap<>();
-    private final Map<String, Rect> lastBounds = new HashMap<>();
+    /** By window: an app can have several up, each in its own place. */
+    private final Map<Integer, Rect> lastBounds = new HashMap<>();
     private final Map<String, Long> lastScroll = new HashMap<>();
     private final Set<String> camerasInUse = new HashSet<>();
     private boolean active, waiting, scrollEvents;
@@ -83,9 +88,12 @@ final class VideoWatch {
         }
     };
 
-    VideoWatch(AccessibilityService service, Handler handler, Runnable onClose) {
+    VideoWatch(AccessibilityService service, Handler handler, WindowOwners owners,
+            Supplier<List<AccessibilityWindowInfo>> onScreen, Runnable onClose) {
         this.service = service;
         this.handler = handler;
+        this.owners = owners;
+        this.onScreen = onScreen;
         this.onClose = onClose;
     }
 
@@ -142,17 +150,16 @@ final class VideoWatch {
         List<Win> out = new ArrayList<>();
         try {
             List<Rect> above = new ArrayList<>();
-            for (AccessibilityWindowInfo w : service.getWindows()) { // topmost first
+            for (AccessibilityWindowInfo w : onScreen.get()) { // topmost first
                 int type = w.getType();
                 boolean app = type == AccessibilityWindowInfo.TYPE_APPLICATION;
                 if (!app && type != AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
                 Rect b = new Rect();
                 w.getBoundsInScreen(b);
                 if (app) {
-                    AccessibilityNodeInfo r = w.getRoot();
-                    String p = r == null || r.getPackageName() == null ? null : r.getPackageName().toString();
+                    String p = owners.of(w);
                     if (p != null && VideoRule.covers(service, p) && !VideoRule.isClosed(p) && !b.isEmpty()) {
-                        Win win = new Win(p);
+                        Win win = new Win(w.getId(), p);
                         win.bounds.set(b);
                         win.above.addAll(above);
                         out.add(win);
@@ -183,15 +190,16 @@ final class VideoWatch {
             final boolean sound = mediaSound();
             final boolean call = inCall();
             final boolean camera = !camerasInUse.isEmpty();
-            final Map<String, Boolean> unclear = new HashMap<>();
+            final Set<Integer> unclear = new HashSet<>(); // windows that say nothing this time
+            final Set<Integer> ids = new HashSet<>();
             for (Win w : windows) {
-                Rect before = lastBounds.get(w.pkg);
+                Rect before = lastBounds.put(w.id, new Rect(w.bounds));
                 Long scroll = lastScroll.get(w.pkg);
-                boolean u = before == null || !before.equals(w.bounds)
-                        || scroll != null && now - scroll < EVERY_MS + 700;
-                unclear.put(w.pkg, u);
-                lastBounds.put(w.pkg, new Rect(w.bounds));
+                if (before == null || !before.equals(w.bounds)
+                        || scroll != null && now - scroll < EVERY_MS + 700) unclear.add(w.id);
+                ids.add(w.id);
             }
+            lastBounds.keySet().retainAll(ids);
             try {
                 service.takeScreenshot(Display.DEFAULT_DISPLAY, worker, new AccessibilityService.TakeScreenshotCallback() {
                     @Override
@@ -219,11 +227,11 @@ final class VideoWatch {
         handler.postDelayed(tick, still >= 4 ? IDLE_EVERY_MS : EVERY_MS);
     }
 
-    /** On the worker: compares this picture with the last one, window by window. */
+    /** On the worker: compares this picture with the last one, app by app. */
     private void read(AccessibilityService.ScreenshotResult shot, List<Win> windows, boolean sound,
-            boolean call, boolean camera, Map<String, Boolean> unclear) {
+            boolean call, boolean camera, Set<Integer> unclear) {
         long at = SystemClock.elapsedRealtime();
-        int[] grid;
+        final int[] grid;
         int width, height;
         HardwareBuffer buffer = shot.getHardwareBuffer();
         try {
@@ -243,22 +251,34 @@ final class VideoWatch {
         lastGrid = grid;
         lastGridAt = at;
         boolean anyMoving = false;
+        // One reading per app, over all of its windows that say something: a second window (small
+        // controls, a floating video over the app's own screen) used to spoil every reading (2.14.1).
+        Map<String, boolean[]> masks = new java.util.LinkedHashMap<>();
+        Set<String> clear = new HashSet<>();
         for (Win w : windows) {
-            VideoSense sense = senses.get(w.pkg);
-            if (sense == null) senses.put(w.pkg, sense = new VideoSense());
-            boolean[] mask = mask(w, width, height, grid.length);
-            double moving = VideoSense.changed(before, grid, mask);
-            boolean u = before == null || Boolean.TRUE.equals(unclear.get(w.pkg));
+            boolean[] all = masks.computeIfAbsent(w.pkg, k -> new boolean[grid.length]);
+            if (before == null || unclear.contains(w.id)) continue;
+            clear.add(w.pkg);
+            boolean[] one = mask(w, width, height, grid.length);
+            for (int i = 0; i < one.length; i++) all[i] |= one[i];
+        }
+        for (Map.Entry<String, boolean[]> e : masks.entrySet()) {
+            final String pkg = e.getKey();
+            boolean[] mask = e.getValue();
+            VideoSense sense = senses.get(pkg);
+            if (sense == null) senses.put(pkg, sense = new VideoSense());
+            boolean u = !clear.contains(pkg);
+            double moving = u ? 0 : VideoSense.changed(before, grid, mask);
             double again = u ? 0 : sense.again(at, before, grid, mask);
             // A call, or the camera's own picture, isn't a video being watched.
             if (call || camera && !sound) moving = 0;
             sense.reading(at, moving, again, sound && !call, u);
-            if (moving >= 0.01) anyMoving = true;
-            note(w.pkg + "  moving " + Math.round(moving * 100) + "%, again " + Math.round(again * 100) + "%" + (sound ? "  media sound" : "  no sound")
+            if (u || moving >= 0.01) anyMoving = true;
+            note(pkg + "  moving " + Math.round(moving * 100) + "%, again " + Math.round(again * 100) + "%" + (sound ? "  media sound" : "  no sound")
                     + (call ? "  call" : "") + (camera ? "  camera" : "") + (u ? "  (unclear: scrolling or just opened)" : "")
                     + "  counted " + sense.watchedMs() / 1000 + " s");
             if (sense.watchedMs() >= VideoRule.plan(service).allowedS * 1000L) {
-                VideoRule.close(service, w.pkg, sense.watchedMs());
+                VideoRule.close(service, pkg, sense.watchedMs());
                 sense.reset();
                 handler.post(onClose);
             }

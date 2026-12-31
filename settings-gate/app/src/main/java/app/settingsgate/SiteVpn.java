@@ -18,7 +18,6 @@ import android.util.Log;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -328,18 +327,23 @@ public class SiteVpn extends VpnService {
         }
     }
 
+    /** Keeps the filter's own questions out of its own VPN. */
+    private final Upstream.Guard outside = new Upstream.Guard() {
+        @Override
+        public void protect(DatagramSocket s) {
+            SiteVpn.this.protect(s);
+        }
+
+        @Override
+        public void protect(java.net.Socket s) {
+            SiteVpn.this.protect(s);
+        }
+    };
+
     private void forward(Dns.Query q) {
         for (InetAddress server : upstream()) {
-            try (DatagramSocket s = new DatagramSocket()) {
-                protect(s);
-                s.setSoTimeout(UPSTREAM_TIMEOUT_MS);
-                s.send(new DatagramPacket(q.dns, q.dns.length, server, 53));
-                byte[] resp = new byte[4096];
-                DatagramPacket in = new DatagramPacket(resp, resp.length);
-                s.receive(in);
-                byte[] dns = new byte[in.getLength()];
-                System.arraycopy(resp, 0, dns, 0, dns.length);
-                write(Dns.reply(q, dns));
+            try {
+                write(Dns.reply(q, Upstream.ask(q.dns, server, 53, UPSTREAM_TIMEOUT_MS, outside)));
                 forwarded.incrementAndGet();
                 return;
             } catch (IOException | RuntimeException e) {

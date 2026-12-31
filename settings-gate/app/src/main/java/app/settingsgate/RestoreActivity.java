@@ -30,6 +30,8 @@ import java.util.List;
 public class RestoreActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout list;
+    /** What the buttons on screen are for. */
+    private List<String> listed;
     private TextView status;
     private final Runnable tick = new Runnable() {
         @Override
@@ -123,7 +125,8 @@ public class RestoreActivity extends Activity {
         }
         List<String> missing = Gate.lockdownStillMissing(this);
         status.setText("Still off: " + missing.size());
-        if (list.getChildCount() == missing.size()) return;
+        if (missing.equals(listed)) return; // by name: one can come back as another goes off
+        listed = missing;
         list.removeAllViews();
         for (String item : missing) {
             Button b = new Button(this);

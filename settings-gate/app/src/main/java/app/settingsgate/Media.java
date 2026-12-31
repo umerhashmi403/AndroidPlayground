@@ -119,6 +119,12 @@ final class Media {
         return out;
     }
 
+    /** Hands every listed app's permissions back (device owner being removed). */
+    static void releaseAll(Context c) {
+        Gate.putSet(c, K_APPS, new LinkedHashSet<>());
+        apply(c);
+    }
+
     /** From the watchdog: a cheap look now and then, for reinstalled or updated apps. */
     static void check(Context c) {
         long t = SystemClock.elapsedRealtime();

@@ -83,6 +83,7 @@
         <!-- Daily limits: anyone can make them stricter; Admin options opens it for any change. -->
         <activity
             android:name=".LimitsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale"
             android:exported="false"
             android:label="Daily limits" />
 
@@ -102,6 +103,7 @@
         <!-- Blocked sites: anyone can add one; Admin options opens it to unblock too. -->
         <activity
             android:name=".SitesActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale"
             android:exported="false"
             android:label="Blocked sites"
             android:windowSoftInputMode="adjustResize" />
@@ -109,12 +111,14 @@
         <!-- Photos and videos: anyone can block an app's access; Admin options opens it to give access back. -->
         <activity
             android:name=".MediaActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale"
             android:exported="false"
             android:label="Photos and videos" />
 
         <!-- Video blocking: anyone can start it or make it stricter; Admin options opens it to loosen or cancel. -->
         <activity
             android:name=".VideoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale"
             android:exported="false"
             android:label="Video blocking"
             android:windowSoftInputMode="adjustResize" />

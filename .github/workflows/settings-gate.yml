@@ -10,15 +10,30 @@ on:
   workflow_dispatch:
     inputs:
       matrix:
-        description: 'JSON list of runs, e.g. [{"api":"36","scenario":"video","rep":1}] (empty: all)'
+        description: 'JSON list of runs, e.g. [{"api":"36","scenario":"seams","rep":1,"only":"S2 S3"}] (empty: all; only is optional)'
+        default: ''
+      app_ref:
+        description: "Test this commit's Settings Gate with this branch's tests (to see a new check fail on the old version)"
         default: ''
 
 permissions:
   contents: read
+  actions: read
 
+# A push replaces the run of an older push. A run started by hand is left alone, and leaves others alone.
 concurrency:
-  group: settings-gate-${{ github.ref }}
+  group: settings-gate-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
+
+env:
+  FULL: >-
+    [{"api":"37.0","scenario":"main","rep":1},{"api":"37.0","scenario":"main","rep":2},
+     {"api":"36","scenario":"main","rep":1},{"api":"35","scenario":"main","rep":1},
+     {"api":"37.0","scenario":"adb-lock","rep":1},
+     {"api":"37.0","scenario":"extended","rep":1},{"api":"36","scenario":"extended","rep":1},{"api":"35","scenario":"extended","rep":1},
+     {"api":"37.0","scenario":"video","rep":1},{"api":"36","scenario":"video","rep":1},{"api":"35","scenario":"video","rep":1},
+     {"api":"37.0","scenario":"seams","rep":1},{"api":"36","scenario":"seams","rep":1},{"api":"35","scenario":"seams","rep":1},
+     {"api":"37.0","scenario":"upgrade","rep":1},{"api":"36","scenario":"upgrade","rep":1},{"api":"35","scenario":"upgrade","rep":1}]
 
 jobs:
   build:
@@ -26,10 +41,27 @@ jobs:
     defaults:
       run:
         working-directory: settings-gate
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      emulate: ${{ steps.plan.outputs.emulate }}
+      tested: ${{ steps.plan.outputs.tested }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Check the test scripts (a typo in one used to cost half an hour of emulator time)
+        run: |
+          for f in ci/*.sh; do bash -n "$f"; done
+          shellcheck -S warning -e SC1091,SC2034,SC2046 ci/*.sh
+          python3 -m py_compile ci/*.py
+      - name: What to run
+        id: plan
+        env:
+          MATRIX: ${{ inputs.matrix }}
+          APP_REF: ${{ inputs.app_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 ci/plan.py >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -53,6 +85,15 @@ jobs:
           cp testapp/build/outputs/apk/blocker/debug/testapp-blocker-debug.apk ../apks/blocker.apk
           cp testapp/build/outputs/apk/sideload/debug/testapp-sideload-debug.apk ../apks/sideload.apk
           for f in lima limb limc browser; do cp testapp/build/outputs/apk/$f/debug/testapp-$f-debug.apk ../apks/$f.apk; done
+      - name: The app from another commit (app_ref), with the same CI key
+        if: inputs.app_ref != ''
+        env:
+          APP_REF: ${{ inputs.app_ref }}
+        run: |
+          git worktree add ../../ref "$APP_REF"
+          cp ci.jks keystore.properties ../../ref/settings-gate/
+          cd ../../ref/settings-gate && chmod +x gradlew && ./gradlew --no-daemon -q :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/apks/settingsgate.apk"
       - name: Previous release (2.5) with the same CI key, for the upgrade test
         run: |
           # Settings Gate 2.5; its commit ID changed in the December 17 history cleanup (was 1345f01).
@@ -72,30 +113,13 @@ jobs:
 
   emulator:
     needs: build
+    if: needs.build.outputs.emulate == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        # A run started by hand can name its own list (one scenario, say).
-        include: ${{ fromJSON(inputs.matrix || '[
-            {"api":"37.0","scenario":"main","rep":1},
-            {"api":"37.0","scenario":"main","rep":2},
-            {"api":"36","scenario":"main","rep":1},
-            {"api":"36","scenario":"main","rep":2},
-            {"api":"35","scenario":"main","rep":1},
-            {"api":"35","scenario":"main","rep":2},
-            {"api":"37.0","scenario":"adb-lock","rep":1},
-            {"api":"37.0","scenario":"extended","rep":1},
-            {"api":"36","scenario":"extended","rep":1},
-            {"api":"35","scenario":"extended","rep":1},
-            {"api":"37.0","scenario":"video","rep":1},
-            {"api":"36","scenario":"video","rep":1},
-            {"api":"35","scenario":"video","rep":1},
-            {"api":"37.0","scenario":"upgrade","rep":1},
-            {"api":"36","scenario":"upgrade","rep":1},
-            {"api":"35","scenario":"upgrade","rep":1}
-          ]') }}
+        include: ${{ fromJSON(needs.build.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -137,6 +161,8 @@ jobs:
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
           sleep 20
       - name: End-to-end attack tests
+        env:
+          ONLY: ${{ matrix.only }}
         run: bash settings-gate/ci/e2e.sh apks/settingsgate.apk apks/blocker.apk apks/sideload.apk results/api-${{ matrix.api }}-${{ matrix.scenario }}-${{ matrix.rep }} ${{ matrix.scenario }} apks/settingsgate-old.apk
       - name: Stop emulator
         if: always()
@@ -165,7 +191,16 @@ jobs:
               f="$(find "$d" -name results.txt | head -1)"
               [ -n "$f" ] || continue
               echo; echo "### ${d#downloaded/results-api-}: $(grep -c '| PASS |' "$f") passed, $(grep -c '| FAIL |' "$f") failed"
-              echo; echo '```'; grep '| FAIL |' "$f" | cut -c1-300 || true; echo '```'
+              echo; echo '```'; grep -E '\| (FAIL|KNOWN) \|' "$f" | cut -c1-300 || true; echo '```'
               echo '<details><summary>all checks</summary>'; echo; echo '```'; cut -c1-300 "$f"; echo '```'; echo '</details>'
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      # Marks this exact app and test code as fully tested, so merging it doesn't test it all again.
+      - name: Tested mark
+        if: needs.build.outputs.tested != '' && needs.emulator.result == 'success'
+        run: date -u > tested.txt
+      - uses: actions/upload-artifact@v4
+        if: needs.build.outputs.tested != '' && needs.emulator.result == 'success'
+        with:
+          name: ${{ needs.build.outputs.tested }}
+          path: tested.txt
