@@ -18,7 +18,8 @@ OTHER="$("$ADB" shell pm list packages | tr -d '\r' | sed 's/^package://' | grep
 [ -n "$OTHER" ] && echo "Uninstall this first, or it will compete for the watch: $OTHER"
 
 say "Installing"
-"$ADB" install -r "$APK" || die "the install failed"
+"$ADB" install -r "$APK" || die "the install failed. If Pavlok Guard is already on the phone, open it, then
+  Block apps and installs > Allow installing for 10 minutes, and run this again."
 
 say "Making it the device owner"
 if "$ADB" shell dumpsys device_policy | grep -q "admin=ComponentInfo{$PKG/"; then

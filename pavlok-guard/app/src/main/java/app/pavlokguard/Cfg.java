@@ -6,6 +6,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Everything the user configures. Plain data with a JSON form; no Android classes, so it's unit-tested. */
 final class Cfg {
@@ -52,6 +53,10 @@ final class Cfg {
     long lockStart, lockEnd;
     /** Whether the admin password can end a timed lock early. */
     boolean passwordEndsLock = true;
+    /** Block every app but the essential ones, and all installing, at all times. */
+    boolean blockApps = true;
+    /** The user's changes to the standard list of essential apps. */
+    final List<String> appsAllowed = new CopyOnWriteArrayList<>(), appsRemoved = new CopyOnWriteArrayList<>();
     final List<Place> places = new ArrayList<>();
     final List<Tag> tags = new ArrayList<>();
     final List<Rule> rules = new ArrayList<>();
@@ -70,7 +75,9 @@ final class Cfg {
                     .put("beeps", beeps).put("everySec", everySec).put("level", level)
                     .put("onMs", onMs).put("offMs", offMs).put("phoneBackup", phoneBackup)
                     .put("missingMin", missingMin).put("exitMin", exitMin)
-                    .put("lockStart", lockStart).put("lockEnd", lockEnd).put("passwordEndsLock", passwordEndsLock);
+                    .put("lockStart", lockStart).put("lockEnd", lockEnd).put("passwordEndsLock", passwordEndsLock)
+                    .put("blockApps", blockApps).put("appsAllowed", new JSONArray(appsAllowed))
+                    .put("appsRemoved", new JSONArray(appsRemoved));
             JSONArray a = new JSONArray();
             for (Place p : places) {
                 a.put(new JSONObject().put("id", p.id).put("name", p.name).put("lat", p.lat).put("lon", p.lon)
@@ -114,6 +121,9 @@ final class Cfg {
         c.lockStart = o.optLong("lockStart");
         c.lockEnd = o.optLong("lockEnd");
         c.passwordEndsLock = o.optBoolean("passwordEndsLock", true);
+        c.blockApps = o.optBoolean("blockApps", true);
+        strings(o.optJSONArray("appsAllowed"), c.appsAllowed);
+        strings(o.optJSONArray("appsRemoved"), c.appsRemoved);
         JSONArray a = o.optJSONArray("places");
         for (int i = 0; a != null && i < a.length(); i++) {
             JSONObject x = a.getJSONObject(i);

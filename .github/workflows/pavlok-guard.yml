@@ -32,7 +32,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0" | tail -2
       - name: Unit tests and APKs (the release APK is unsigned; the real key is not in the repo)
-        run: ./gradlew --no-daemon testReleaseUnitTest assembleDebug assembleRelease
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease :testapp:assembleDebug
       - name: The release APK has no test hooks
         run: |
           D="$ANDROID_HOME/build-tools/34.0.0/aapt dump xmltree"
@@ -42,6 +42,10 @@ jobs:
         with:
           name: apks
           path: pavlok-guard/app/build/outputs/apk/**/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: testapp
+          path: pavlok-guard/testapp/build/outputs/apk/debug/testapp-debug.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -70,6 +74,10 @@ jobs:
         with:
           name: apks
           path: apks
+      - uses: actions/download-artifact@v4
+        with:
+          name: testapp
+          path: testapp
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -98,7 +106,7 @@ jobs:
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
           sleep 15
       - name: End-to-end tests
-        run: bash pavlok-guard/ci/e2e.sh apks/debug/app-debug.apk results/api-${{ matrix.api }} ${{ matrix.bluetooth }}
+        run: bash pavlok-guard/ci/e2e.sh apks/debug/app-debug.apk results/api-${{ matrix.api }} ${{ matrix.bluetooth }} testapp/testapp-debug.apk
       - name: Results
         if: always()
         run: |

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # End-to-end tests on an Android emulator (run by GitHub Actions).
-# Usage: e2e.sh <app-debug.apk> <output-dir> <bluetooth: yes|no>
+# Usage: e2e.sh <app-debug.apk> <output-dir> <bluetooth: yes|no> <testapp.apk>
 #
 # The phone is set up with the real setup script, then driven the way a person would. With Bluetooth, a pretend
 # Pavlok (fake_watch.py) sits on the emulator's virtual radio: it pairs, beeps, and can forget the phone.
 set -u
-APK="$1"; OUT="$2"; BT="$3"
+APK="$1"; OUT="$2"; BT="$3"; TESTAPK="$4"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 PKG=app.pavlokguard
@@ -91,6 +91,18 @@ not_restricted() { ! restricted "$1"; }
 front() { sh_ dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity' | head -1; }
 in_front() { front | grep -q "$1"; }
 
+# ---- other apps ----
+TESTAPP=app.pgtest
+pkgs() { sh_ pm list packages | sed 's/^package://' | sort; } # leaves out hidden ones
+have() { sh_ pm list packages "$1" | grep -qx "package:$1"; }
+gone() { ! have "$1"; }
+wait_have() { for _ in $(seq 1 "$2"); do have "$1" && return 0; sleep 1; done; return 1; }
+wait_gone() { for _ in $(seq 1 "$2"); do gone "$1" && return 0; sleep 1; done; return 1; }
+install() { INSTALLED="$(timeout 90 adb install -r "$1" 2>&1 | tr '\r\n' '  ')"; echo "$INSTALLED" | grep -q 'Success'; }
+icons() { sh_ cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep -oE '[a-zA-Z0-9_.]+/' | tr -d / | sort -u; }
+refused() { ! install "$1" && echo "$INSTALLED" | grep -qi "user.restrict"; }
+nothing_opens() { sh_ am start "$@" | grep -qiE 'unable to resolve|does not exist'; }
+
 # ---- the pretend watch ----
 CMD="$OUT/.watch-commands"; WLOG="$OUT/watch.txt"; : > "$CMD"; : > "$WLOG"
 watch() { say "watch: $1"; WMARK="$(wc -l < "$WLOG")"; echo "$1" >> "$CMD"; }
@@ -117,15 +129,49 @@ adb logcat -G 16M > /dev/null 2>&1
 ALWAYS='{"id":"r1","name":"Test always","type":3,"days":127,"start":0,"end":0,"on":true}'
 
 # ------------------------------------------------------------------------------------------ setup
-mark
+mark; pkgs > "$OUT/apps-before.txt"; icons > "$OUT/icons-before.txt"
 bash "$HERE/../setup/setup.sh" "$APK" > "$OUT/setup.txt" 2>&1
 cat "$OUT/setup.txt"
 check setup-script "the real setup script finished" grep -q '^Done' "$OUT/setup.txt"
 check device-owner "Android says so" bash -c "adb shell dumpsys device_policy | grep -q 'admin=ComponentInfo{$PKG/'"
-check setup-again "running the setup script twice is harmless" bash -c "bash '$HERE/../setup/setup.sh' '$APK' | grep -q '^Done'"
 sh_ am broadcast -n "$PKG/.DebugReceiver" --ei keepAdb 1 > /dev/null
 check starts "service running" wait_log 'Started' 20
 sleep 2; shot home
+
+# ------------------------------------------------------------------------------------------- apps
+check apps-blocked "the service says so" wait_log 'Blocked [0-9]+ apps' 90
+sleep 3; pkgs > "$OUT/apps-after.txt"
+result blocked-list INFO "$(comm -23 "$OUT/apps-before.txt" "$OUT/apps-after.txt" | tr '\n' ' ')"
+result icons-left INFO "$(icons | tr '\n' ' ')"
+for a in com.android.chrome com.google.android.youtube com.google.android.apps.youtube.music com.google.android.apps.photos \
+    com.android.camera2 com.google.android.googlequicksearchbox com.google.android.apps.maps com.google.android.documentsui com.android.vending; do
+  # The Android 11 emulator has no camera, so its camera app is switched off.
+  grep -qx "$a" "$OUT/icons-before.txt" && check "blocked $a" "gone from the phone" gone "$a"
+done
+IME="$(sh_ settings get secure default_input_method | cut -d/ -f1)"
+HOMEAPP="$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1 | cut -d/ -f1)"
+for a in com.google.android.dialer com.google.android.contacts com.google.android.deskclock com.android.settings com.google.android.gms "$IME" "$HOMEAPP"; do
+  grep -qx "$a" "$OUT/apps-before.txt" && check "kept $a" "still works" have "$a"
+done
+check no-browser "nothing opens a web page" nothing_opens -a android.intent.action.VIEW -d http://example.com
+check no-video "nothing opens a video" nothing_opens -a android.intent.action.VIEW -d content://media/1 -t video/mp4
+check install-refused "before any lock" refused "$TESTAPK"
+result install-message INFO "${INSTALLED:0:220}"
+check update-explained "the setup script says how to update" bash -c "bash '$HERE/../setup/setup.sh' '$APK' 2>&1 | grep -q 'Allow installing'"
+open_app; shot home-buttons; tap "Block apps and installs"; sleep 2; shot apps
+tap "Allow installing for 10 minutes"; sleep 5
+check setup-again "running the setup script again updates the app" bash -c "bash '$HERE/../setup/setup.sh' '$APK' | grep -q '^Done'"
+sh_ am broadcast -n "$PKG/.DebugReceiver" --ei keepAdb 1 > /dev/null
+check install-allowed "within the 10 minutes, also after an update" install "$TESTAPK"
+check new-app-blocked "a newly installed app is blocked by itself" wait_gone $TESTAPP 20
+open_app; tap "Block apps and installs"; tap "PG test app"
+check tick-allows "ticking it allows it" wait_have $TESTAPP 20
+sh_ am start -n $TESTAPP/android.app.Activity > /dev/null; sleep 2
+check allowed-opens "$(front)" in_front $TESTAPP
+open_app; tap "Block apps and installs"; tap "PG test app"
+check untick-blocks "unticking blocks it" wait_gone $TESTAPP 20
+open_app; tap "Block apps and installs"; tap "Block installing now"; sleep 5
+check install-refused-again "once the time is ended" refused "$TESTAPK"
 
 # ------------------------------------------------------------------------------------------ watch
 if [ "$BT" = yes ]; then
@@ -157,14 +203,14 @@ fi
 # ------------------------------------------------------------------------------------- timed lock
 cfg "{\"rules\":[$ALWAYS],\"exitMin\":1}"
 open_app; tap "Lock for a set time"
-LOCK_MIN=7; [ "$BT" = yes ] && LOCK_MIN=11 # long enough for every check up to the restart
+LOCK_MIN=9; [ "$BT" = yes ] && LOCK_MIN=13 # long enough for every check up to the restart
 fill "Lock for … minutes" "$LOCK_MIN"
 shot lock-form
 tap "Set the lock"; mark; LOCKED_AT=$SECONDS; [ "$BT" = yes ] && wmark
 tap "LOCK|Lock"
 check lock-engages "lock task mode: $(sleep 4; locktask)" wait_locked 15
 sleep 2; shot locked
-for r in no_factory_reset no_safe_boot no_control_apps no_uninstall_apps no_config_date_time no_config_location no_airplane_mode; do
+for r in no_install_apps no_install_unknown_sources no_factory_reset no_safe_boot no_control_apps no_uninstall_apps no_config_date_time no_config_location no_airplane_mode; do
   check "restriction $r" "set while locked" restricted "$r"
 done
 sh_ input keyevent KEYCODE_HOME > /dev/null; sleep 2
@@ -185,6 +231,16 @@ check edit-refused "changing a blockset is refused while locked" seen "Locked. U
 tap OK; tap "‹ Back"
 tap "Lock for a set time"
 check no-early-end "no way to end it is offered" bash -c "! grep -qi 'cancel this lock' '$DUMP'"
+open_app; tap "Block apps and installs"; tap "Stop blocking"
+check blocking-stays "app blocking can't be switched off while locked" seen "Locked. Unlock first.*"
+tap OK; tap "PG test app"
+check tick-refused "a blocked app can't be allowed while locked" seen "Locked. Unlock first.*"
+tap OK; check still-blocked "and stays blocked" gone $TESTAPP
+open_app; tap "Open an allowed app"; shot allowed-apps; tap Clock; sleep 2
+check allowed-in-lock "an allowed app opens during a lock: $(front)" in_front deskclock
+check still-in-lock "with the lock on" is_locked
+sh_ input keyevent KEYCODE_HOME > /dev/null; sleep 2
+check back-home "Home leads back: $(front)" in_front "$PKG"
 open_app; tap "Emergency call"; sleep 3; shot emergency-call
 check emergency-call "the emergency dialer opens while locked: $(front)" bash -c "! adb shell dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity' | head -1 | grep -q $PKG"
 sh_ input keyevent KEYCODE_BACK > /dev/null; sleep 1; open_app
@@ -214,6 +270,7 @@ say "restarting mid-lock ($((SECONDS - LOCKED_AT)) s in)"
 applog > "$OUT/app-log-before-restart.txt"; adb logcat -d -v threadtime > "$OUT/logcat-before-restart.txt"
 adb reboot; sleep 5; wait_boot; mark; [ "$BT" = yes ] && wmark
 check locked-after-restart "lock task mode: $(locktask), $((SECONDS - LOCKED_AT)) s after locking" wait_locked 40
+check blocked-after-restart "apps are still blocked after a restart" gone com.google.android.youtube
 shot after-restart
 if [ "$BT" = yes ]; then
   check beeps-after-restart "the watch beeps again after a restart" wait_beeps 10 120
@@ -236,8 +293,11 @@ open_app; tap "Unlock with password"; type_password wrong999
 check wrong-password "refused" seen "Wrong password."
 tap OK; tap "Unlock with password"; type_password "$PW"; mark
 check right-password "unlocks" wait_unlocked 20
+open_app; tap "Block apps and installs"; tap "Allow installing for 10 minutes"; sleep 5
+check install-with-password "installing works after the password" install "$TESTAPK"
 open_app; tap "Lock again now"
 check relock "locks again" wait_locked 20
+sleep 3; check install-relocked "and blocks installing again" refused "$TESTAPK"
 
 # ------------------------------------------------------------------------------- check-in button
 if [ "$BT" = yes ]; then
@@ -259,4 +319,8 @@ check exit-starts "holding it for 5 s starts the countdown" wait_log 'Emergency 
 check exit-not-instant "still locked at first" is_locked
 check exit-releases "unlocks by itself after the wait, with no password" wait_unlocked 90
 check exit-stops-beeps "beeping is off" wait_log 'Emergency exit finished' 5
+check exit-unblocks "blocked apps are back" wait_have $TESTAPP 60
+sleep 5; pkgs > "$OUT/apps-end.txt"
+result still-missing INFO "$(comm -23 "$OUT/apps-before.txt" "$OUT/apps-end.txt" | tr '\n' ' ')"
+check exit-unblocks-all "every one of them" bash -c "[ -z \"\$(comm -23 '$OUT/apps-before.txt' '$OUT/apps-end.txt')\" ]"
 finish

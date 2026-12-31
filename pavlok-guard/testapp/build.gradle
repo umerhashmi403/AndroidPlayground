@@ -1,0 +1,17 @@
+// An empty app with an icon, for the emulator tests to install. It has no code of its own.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.pgtest'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'app.pgtest'
+        minSdk 30
+        targetSdk 30
+        versionCode 1
+        versionName '1'
+    }
+}

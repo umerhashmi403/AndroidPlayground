@@ -6,6 +6,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -16,7 +17,6 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
 
-
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,7 +25,7 @@ import java.util.List;
 /** The always-on part: checks the blocksets every few seconds and beeps once a minute while one is broken. */
 public class EnforcerService extends Service {
     private static final long TICK = 5_000;
-    /** Worn against skin, so the limit is about burns (about 44 °C for hours), not about the battery. */
+    /** Too hot for the battery, and for skin if the phone is worn against it (burns start at about 44 °C). */
     private static final int HOT_TENTHS = 450;
 
     static volatile EnforcerService running;
@@ -68,6 +68,10 @@ public class EnforcerService extends Service {
         sensors = new Sensors(this, h, store, this::onPress);
         loadPresses();
         watch = new WatchLink(this, h, store);
+        IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addDataScheme("package");
+        registerReceiver(packages, f, null, h);
         running = this;
         store.log("Started");
         h.post(tick);
@@ -81,10 +85,19 @@ public class EnforcerService extends Service {
 
     @Override public void onDestroy() {
         running = null;
+        unregisterReceiver(packages);
         h.post(() -> { watch.close(); sensors.close(); siren.stop(); thread.quitSafely(); });
         wake.release();
         super.onDestroy();
     }
+
+    /** A newly installed app is blocked at once. */
+    private final BroadcastReceiver packages = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            Apps.lookAgain();
+            Apps.sync(c, store.locked(System.currentTimeMillis()));
+        }
+    };
 
     /** Android can kill any service; this alarm starts it again. */
     private void alarm() {
@@ -117,6 +130,7 @@ public class EnforcerService extends Service {
         checkHeat(cfg, now);
         boolean locked = store.locked(now);
         Guard.sync(this, locked);
+        Apps.sync(this, locked);
         PairHelper.ensureOn(this);
         if (locked && Guard.owner(this) && !Guard.inLockTask(this)) MainActivity.show(this);
 
@@ -165,21 +179,22 @@ public class EnforcerService extends Service {
         Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int t = b == null ? 0 : b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
         if (t >= HOT_TENTHS && (cfg.enforcing || store.locked(now))) {
-            release(this, "Released: the phone is at " + t / 10 + " °C. Take it off your skin");
+            release(this, "Released: the phone is at " + t / 10 + " °C. Take it off and let it cool");
         }
     }
 
-    /** Ends every lock, removes the password and stops the beeps. Blocksets are kept. */
+    /** Ends every lock, removes the password, unblocks the apps and stops the beeps. Blocksets are kept. */
     static void release(Context c, String why) {
         Store s = Store.get(c);
         Cfg cfg = s.cfg();
-        cfg.enforcing = false;
+        cfg.enforcing = cfg.blockApps = false;
         cfg.lockStart = cfg.lockEnd = 0;
         s.save();
         s.clearPassword();
         s.num("exitAt", 0);
         s.log(why);
         Guard.sync(c, false);
+        Apps.apply(c);
     }
 
     // ---- check-in buttons ----
