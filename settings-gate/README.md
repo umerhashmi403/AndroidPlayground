@@ -481,8 +481,8 @@ Not visible to Settings Gate, so not watched:
   get past the VPN. Proxies such as Google Translate's page proxy (`translate.goog`) can show a
   blocked site from another address, so add those too if needed. A browser on the protected-apps
   list can't be paused. If Chrome is closed when a page is blocked, the first page it opens next can
-  still be that one (probably because Chrome reads its list a moment after it starts). From then on it's blocked. Whole
-  sites aren't affected, since the VPN blocks those by name.
+  still be that one (probably because Chrome reads its list a moment after it starts). From then on
+  it's blocked. Whole sites aren't affected, since the VPN blocks those by name.
 - **Checked by hand on one Galaxy phone only** (S24 FE, One UI 8.5). The automated tests run on
   Google's Android 15, 16 and 17 emulators.
 
@@ -539,13 +539,14 @@ started by hand can name just the suites it wants.
 | 45.8 hours went on testing code on `main` that had just been tested on the branch, and 6.9 on README changes. | A full pass leaves a mark for that exact code; a run that finds the mark skips the emulators. READMEs don't count as code. |
 | Typing mistakes in scripts and run settings cost whole runs. | Scripts and settings are checked before anything is built. |
 
-Results for 2.14.0 (December 27, 2026), from the last full run on Android 15, 16 and 17. The run did
-the main suite twice per version, plus the video, extended, upgrade and adb cut-off tests.
+Results for 2.14.1 (December 30, 2026), from the last full run on Android 15, 16 and 17: the main suite
+(twice on 17), plus the seams, video, extended, upgrade and adb cut-off suites. It was the first run
+that ended green.
 
-**Main suite (88 checks):**
+**Main suite (90 checks):**
 
-- Android 15 and 16 passed every check, in both runs.
-- Android 17 passed every check except the stock Wi-Fi tile, which disconnects instead of switching Wi-Fi off.
+- Android 15 and 16 passed every check.
+- Android 17 passed every check in both runs except the stock Wi-Fi tile (KNOWN), which disconnects instead of switching Wi-Fi off.
 - What they cover:
   - Settings opens and stays open while locked; switching display over other apps off with Settings' own switch started the lockdown.
   - Notification access, alarms and modify system settings switched off each started the lockdown.
@@ -556,14 +557,15 @@ the main suite twice per version, plus the video, extended, upgrade and adb cut-
   - Both install rules switched off in Admin options allowed an APK to install with everything else locked.
   - Battery exemption removed while locked: lockdown. The blocker's own *Remove permissions if unused* switched on: no lockdown, since Android keeps it off for every app on a device-owner phone.
 
-**Upgrade from 2.5 to 2.14.0, in place on a set-up phone:** all 32 checks on 15, 16 and 17, including
+**Upgrade from 2.5 to 2.14.1, in place on a set-up phone:** all 35 checks on 15, 16 and 17, including
 the installing rule lifted for updates afterwards, with sideloading still blocked, and the
 screenshot permission video blocking needs, there right after the update.
 
 **adb cut-off on 17:** setting the password cut adb off.
 
 **Seams suite (new in 2.14.1).** A review of the code had turned up 16 likely bugs. Each check below first ran
-against 2.14.0, where it failed on Android 15, 16 and 17, and then against 2.14.1:
+against 2.14.0, where it failed on Android 15, 16 and 17, and then against 2.14.1, where all 38 of the
+suite's checks passed on all three:
 
 | Check | 2.14.0 | 2.14.1 |
 |---|---|---|
@@ -695,7 +697,7 @@ while the photo picker's package was paused:
 
 **Fixed along the way:**
 
-- 2.14.1: the 16 bugs in the seams table above, and the hang found with them. After an update, a dropped battery check for Settings Gate itself comes back on its own if it's still exempt. Blocked pages with capitals have to be added again.
+- 2.14.1: the 16 bugs in the seams table above, and the hang found with them. After the update, a dropped battery check for Settings Gate itself comes back on its own if it's still exempt. Blocked pages with capitals have to be added again.
 - 2.14: setting the password for the first time started a lockdown at once. Settings Gate switches its own watchdog on at that moment, and took finding it off for tampering. It ended like any other lockdown, and went unnoticed because the tests start lockdowns soon afterwards anyway. A phone that's already set up isn't affected.
 - 2.14: on Android 15 and later, the first lines of *Daily limits*, *Blocked sites*, *Photos and videos*, *Blocker status* and the restore screen were hidden behind the title bar, and the keyboard covered the end of the lists. Each screen now starts below the bar; a test checks all but the restore screen.
 - 2.12: Android 17 reports a permission that adb granted past the policy as still denied, so Settings Gate now checks the grant itself before deciding it's denied. Giving access back now clears the policy whatever state it's in.
