@@ -100,7 +100,7 @@ wait_have() { for _ in $(seq 1 "$2"); do have "$1" && return 0; sleep 1; done; r
 wait_gone() { for _ in $(seq 1 "$2"); do gone "$1" && return 0; sleep 1; done; return 1; }
 install() { INSTALLED="$(timeout 90 adb install -r "$1" 2>&1 | tr '\r\n' '  ')"; echo "$INSTALLED" | grep -q 'Success'; }
 icons() { sh_ cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep -oE '[a-zA-Z0-9_.]+/' | tr -d / | sort -u; }
-refused() { ! install "$1" && echo "$INSTALLED" | grep -q USER_RESTRICTED; }
+refused() { ! install "$1" && echo "$INSTALLED" | grep -qi "user.restrict"; }
 nothing_opens() { sh_ am start "$@" | grep -qiE 'unable to resolve|does not exist'; }
 
 # ---- the pretend watch ----
@@ -156,7 +156,7 @@ done
 check no-browser "nothing opens a web page" nothing_opens -a android.intent.action.VIEW -d http://example.com
 check no-video "nothing opens a video" nothing_opens -a android.intent.action.VIEW -d content://media/1 -t video/mp4
 check install-refused "before any lock" refused "$TESTAPK"
-result install-message INFO "$INSTALLED"
+result install-message INFO "${INSTALLED:0:220}"
 check update-explained "the setup script says how to update" bash -c "bash '$HERE/../setup/setup.sh' '$APK' 2>&1 | grep -q 'Allow installing'"
 open_app; shot home-buttons; tap "Block apps and installs"; sleep 2; shot apps
 tap "Allow installing for 10 minutes"; sleep 5
