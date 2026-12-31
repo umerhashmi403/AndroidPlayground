@@ -531,7 +531,8 @@ started by hand can name just the suites it wants.
 | What the history showed | What changed |
 |---|---|
 | No run was ever green: the stock Wi-Fi tile fails on Android 17 every time, so a red run said nothing. | Failures that are understood are listed in `ci/known-failures.txt` and shown as KNOWN. Anything else turns the run red. |
-| 34 jobs made up 768 of the 1,229 failed checks. Most had failed a setup step and then ran on for 12.8 hours in all. | A suite stops at a failed setup step, and waits for the emulator to calm down before starting. |
+| 34 jobs made up 768 of the 1,229 failed checks. Most had failed a setup step and then ran on for 12.8 hours in all. | A suite stops at a failed setup step. It also waits for the emulator to calm down first: just after a start, Google's own apps can hang and put a box over the screen. |
+| A page that didn't open because a tap missed went unnoticed: the next taps went nowhere, and the check blamed Settings Gate. | Every page is opened by one helper that makes sure it's there, and tries again if not. |
 | 79 of 310 checks had never failed once, and nobody had checked that they could. The first-password lockdown went unnoticed from 2.2 to 2.13 because tests started from a lockdown that was already on. | A run can build an older version of the app and test it with today's tests (`app_ref`), so a new check is first seen failing on the version with the bug. Lockdown checks first make sure none is on. |
 | All 16 bugs fixed in 2.14.1 sat between features: the order of setup steps, a restart in the middle of something, turning the phone, a frozen app, two windows, removal. No suite looked there. | A new suite, `ci/seams.sh`, does only that. |
 | Problems outside what a check looks at went unseen. | Every suite ends with a health check: no crash or hang of Settings Gate, no app left paused that no rule claims, and nothing dropped from the expected list. |
@@ -561,7 +562,7 @@ screenshot permission video blocking needs, there right after the update.
 
 **adb cut-off on 17:** setting the password cut adb off.
 
-**Seams suite (new in 2.14.1).** Reading the code had turned up 16 likely bugs. Each check below first ran
+**Seams suite (new in 2.14.1).** A review of the code had turned up 16 likely bugs. Each check below first ran
 against 2.14.0, where it failed on Android 15, 16 and 17, and then against 2.14.1:
 
 | Check | 2.14.0 | 2.14.1 |

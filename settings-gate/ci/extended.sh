@@ -803,8 +803,7 @@ else
   chrome_ready
   B0="$(suspended_state "$BROWSER")"
   P0="$(chrome_page https://www.example.com/page before)"; home   # Chrome is running from here on
-  open_app; tap_scroll id "$PKG:id/sites" > /dev/null
-  for _ in $(seq 1 20); do focus | grep -q SitesActivity && break; sleep 0.5; done
+  open_sites user
   type_into sitesNew "https://www.example.com/" > /dev/null
   tap_node id "$PKG:id/sitesAdd" > /dev/null; sleep 1.5
   tap_node any '(block)' --clickable > /dev/null; sleep 2   # the question's Block button
@@ -870,9 +869,7 @@ else
     result sites-lookup-log FAIL "couldn't switch Diagnostics mode on"
   fi
   # Unblock with the password.
-  open_admin
-  tap_scroll id "$PKG:id/adminSites" > /dev/null
-  for _ in $(seq 1 20); do focus | grep -q SitesActivity && break; sleep 0.5; done
+  open_sites admin
   tap_node desc '(unblock example\.com)' > /dev/null; sleep 2; home
   BU=""; for _ in $(seq 1 12); do [ "$(suspended_state "$BROWSER")" = false ] && { BU=yes; break; }; sleep 2; done
   P3="$(chrome_page https://www.example.com/page unblocked)"; home
@@ -901,22 +898,12 @@ find_scroll_info() { # selector... -> prints the node (ui.py's line) without tap
   for _ in $(seq 1 8); do down_swipe; dump > /dev/null; find_node "$@" && return 0; done
   return 1
 }
-media_open() { # user|admin
-  if [ "$1" = admin ]; then
-    open_admin
-    tap_scroll id "$PKG:id/adminMedia" > /dev/null
-  else
-    open_app; tap_scroll id "$PKG:id/media" > /dev/null
-  fi
-  for _ in $(seq 1 20); do focus | grep -q MediaActivity && return 0; sleep 0.5; done
-  return 1
-}
 if ! installed "$LIMC"; then
   result media INFO "SG limit C isn't installed"
 else
   sh_ pm grant "$LIMC" "android.permission.$MP" > /dev/null 2>&1   # as if the user had allowed it
   L0="$(perm_line "$LIMC" "$MP")"
-  media_open user > /dev/null
+  open_media user > /dev/null
   find_scroll_any desc "block photos $LIMC" > /dev/null; sleep 1
   tap_node id "$PKG:id/mediaSave" > /dev/null || { find_scroll_any id "$PKG:id/mediaSave" > /dev/null; }
   sleep 1.5; tap_node any '(block)' --clickable > /dev/null; sleep 3
@@ -935,13 +922,13 @@ else
   if [ -n "$RD" ]; then result media-redeny PASS "granted with adb's pm grant: denied again ${RD} s later"
   else result media-redeny FAIL "granted with adb's pm grant and still granted after 30 s: $L2"; fi
   # Without the password the box stays ticked and can't be changed.
-  media_open user > /dev/null
+  open_media user > /dev/null
   H="$(find_scroll_info desc "block photos $LIMC")"
   home
   if echo "$H" | grep -q "enabled=false" && echo "$H" | grep -q "checked=true"; then result media-no-undo PASS "without the password SG limit C's box is ticked and greyed out"
   else result media-no-undo FAIL "SG limit C's box without the password: ${H:-not found}"; fi
   # With the password: give access back.
-  media_open admin > /dev/null
+  open_media admin > /dev/null
   find_scroll_any desc "block photos $LIMC" > /dev/null; sleep 1
   tap_node id "$PKG:id/mediaSave" > /dev/null || { find_scroll_any id "$PKG:id/mediaSave" > /dev/null; }
   sleep 3; home
@@ -1027,7 +1014,7 @@ media_save() { # taps Save, and the question's Block button when it asks
 if [ -z "$PP" ] || ! installed "$PA"; then
   result picker-pause INFO "no photo picker found or the stand-in browser missing ($R_PICK)"
 else
-  media_open user > /dev/null
+  open_media user > /dev/null
   find_scroll_any desc "pause picker $PA" > /dev/null; sleep 0.5
   media_save; home
   sh_ am start -W -n "$PA/app.sgtest.TestActivity" > /dev/null 2>&1; sleep 4
@@ -1042,12 +1029,12 @@ else
   if [ "$S2" = false ] && echo "$F2" | grep -q "$PP"; then
     result picker-released PASS "with the home screen in front the picker was released, and another app opened it ($F2)"
   else result picker-released FAIL "picker paused=$S2 after leaving; another app asking showed: $F2"; fi
-  media_open user > /dev/null
+  open_media user > /dev/null
   H="$(find_scroll_info desc "pause picker $PA")"; home
   if echo "$H" | grep -q "enabled=false" && echo "$H" | grep -q "checked=true"; then result picker-no-undo PASS "without the password the stand-in browser's picker box is ticked and greyed out"
   else result picker-no-undo FAIL "its box without the password: ${H:-not found}"; fi
   if [ -n "$DOCS" ]; then
-    media_open user > /dev/null
+    open_media user > /dev/null
     find_scroll_any desc "pause files picker" > /dev/null; sleep 0.5
     media_save; home
     sh_ am start -W -n "$PA/app.sgtest.TestActivity" > /dev/null 2>&1; sleep 4
@@ -1056,7 +1043,7 @@ else
     if [ "$DS" = true ] && ! echo "$F3" | grep -q "$DOCS"; then result picker-files PASS "with the option on, the Files picker was paused too while the app was open ($F3)"
     else result picker-files FAIL "Files picker paused=$DS; asking for a document showed: $F3"; fi
   fi
-  media_open admin > /dev/null
+  open_media admin > /dev/null
   find_scroll_any desc "pause picker $PA" > /dev/null; sleep 0.5
   [ -n "$DOCS" ] && { find_scroll_any desc "pause files picker" > /dev/null; sleep 0.5; }
   media_save; home

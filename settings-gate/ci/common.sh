@@ -9,16 +9,22 @@ find_scroll_any() { # selector... -> taps it, scrolling in the top half (clear o
   for _ in $(seq 1 8); do down_swipe; tap_node "$@" && return 0; done
   return 1
 }
-open_limits() { # admin|user
-  if [ "$1" = admin ]; then
-    open_admin
-    tap_node id "$PKG:id/adminLimits" > /dev/null
-  else
-    open_app; tap_scroll id "$PKG:id/limits" > /dev/null
-  fi
-  for _ in $(seq 1 20); do focus | grep -q LimitsActivity && return 0; sleep 0.5; done
+# open_page user|admin <its button on the main screen> <its button in Admin options> <its activity>.
+# Again if a tap got lost. A page that didn't open used to go unnoticed: the taps that followed went
+# nowhere, and the check blamed Settings Gate.
+open_page() {
+  for _ in 1 2 3; do
+    if [ "$1" = admin ]; then open_admin && tap_scroll id "$PKG:id/$3" > /dev/null
+    else open_app; tap_scroll id "$PKG:id/$2" > /dev/null; fi
+    for _ in $(seq 1 12); do focus | grep -q "$4" && return 0; sleep 0.5; done
+    say "$4 didn't open ($(focus)); trying again"; calm
+  done
   return 1
 }
+open_limits() { open_page "$1" limits adminLimits LimitsActivity; } # admin|user
+open_sites() { open_page "$1" sites adminSites SitesActivity; }
+open_media() { open_page "$1" media adminMedia MediaActivity; }
+open_video() { open_page "$1" video adminVideo VideoActivity; }
 limit_note() { # pkg -> title of Settings Gate's daily-limit notification for it (empty if none)
   sh_ dumpsys notification --noredact | awk -v t="tag=limit:$1 " '
     index($0, "NotificationRecord(") { on = index($0, t) > 0; if (on) seen = 1 }
