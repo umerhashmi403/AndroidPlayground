@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,
                 WindowManager.LayoutParams.FLAG_SECURE);
         setContentView(R.layout.activity_main);
+        Ui.fit(this);
 
         status = findViewById(R.id.status);
         detail = findViewById(R.id.detail);

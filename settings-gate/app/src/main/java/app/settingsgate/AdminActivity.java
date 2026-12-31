@@ -48,6 +48,7 @@ public class AdminActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,
                 WindowManager.LayoutParams.FLAG_SECURE);
         setContentView(R.layout.activity_admin);
+        Ui.fit(this);
 
         // Protected apps
         EditText prot = findViewById(R.id.protectedList);

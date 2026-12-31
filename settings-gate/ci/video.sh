@@ -64,7 +64,7 @@ else result video-capability FAIL "capabilities ${CAPS:-not shown}"; fi
 
 say "V0b: Android 15 and later draw behind the title bar: each screen's first line has to be below it"
 BAD=""; SEEN=""
-for b in limits sites media video blockerStatus; do
+for b in limits sites media video blockerStatus settingsFile; do
   open_app; tap_scroll id "$PKG:id/$b" > /dev/null; sleep 1.5; dump > /dev/null
   R="$(python3 "$HERE/top.py" "$DUMP")"; SEEN="$SEEN $b: $R;"; case "$R" in ok*) ;; *) BAD="$BAD $b" ;; esac
   shot "top-$b"

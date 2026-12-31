@@ -8,7 +8,9 @@ usage:
         "name+a|b"  these lines are added                  "name-a"  this line is taken out
         "name!"     the section is left out                "seal"    keep the seal line as it was
   files.py plan <file>                    the video plan's "from until" times
-  files.py node <dump.xml> <id>           the full text of the screen item with that id (exit 1: not there)"""
+  files.py node <dump.xml> <id>           the full text of the screen item with that id (exit 1: not there)
+  files.py field <dump.xml> <from> <to>   the centre of a text field between these heights (exit 1: none)
+  files.py typing <dump.xml>              the text field that has the focus, if it can be seen (exit 1: it can't)"""
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -94,6 +96,20 @@ def main():
         for n in root.iter("node"):
             if n.get("resource-id") == args[1]:
                 print(n.get("text", ""))
+                return 0
+        return 1
+    elif cmd in ("field", "typing"):
+        for n in ET.parse(args[0]).getroot().iter("node"):
+            if not n.get("class", "").endswith("EditText"):
+                continue
+            x1, y1, x2, y2 = map(int, re.findall(r"-?[0-9]+", n.get("bounds")))
+            if y2 - y1 < 20:
+                continue
+            if cmd == "typing" and n.get("focused") == "true":
+                print(f"{y1}-{y2}")
+                return 0
+            if cmd == "field" and int(args[1]) <= (y1 + y2) // 2 <= int(args[2]):
+                print((x1 + x2) // 2, (y1 + y2) // 2)
                 return 0
         return 1
     return 0

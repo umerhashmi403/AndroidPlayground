@@ -63,7 +63,6 @@ public class SettingsFileActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         ScrollView scroll = new ScrollView(this);
-        Ui.fit(scroll);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
@@ -97,6 +96,7 @@ public class SettingsFileActivity extends Activity {
         root.addView(password);
         doImport = button(root, R.id.fileImport, "Import these settings", this::confirm);
         setContentView(scroll);
+        Ui.fit(this);
         refresh();
     }
 

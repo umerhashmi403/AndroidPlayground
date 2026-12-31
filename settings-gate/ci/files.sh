@@ -35,13 +35,23 @@ pick() { # name -> picks it in the file picker; its text is then in INFO
   done
   return 1
 }
+# Typing the password can fail without a sound (the field was behind the keyboard at first), and a check
+# that nothing was imported would then pass for nothing: TYPED says whether it's really there.
+TYPED=""
+give_password() { # password -> types it on the file screen
+  TYPED=""
+  find_scroll "$PKG:id/filePassword" > /dev/null || { look no-field; return 1; }
+  sleep 1; dump; find_node id "$PKG:id/filePassword" > /dev/null || { look field-hidden; HIDDEN=$((HIDDEN + 1)); }
+  type_secret filePassword "$1"; hide_ime
+  [ "$(item filePassword | grep -o '•' | wc -l)" = "${#1}" ] && TYPED=yes || { look not-typed; return 1; }
+}
+HIDDEN=0
+press_import() { tap_scroll id "$PKG:id/fileImport" > /dev/null; }
 import_with() { # password, or "" for none [looks] -> 0 when the screen then says there's nothing left to change
-  find_scroll "$PKG:id/filePassword" > /dev/null || return 1
-  [ -n "$1" ] && type_secret filePassword "$1"
-  [ "$2" = 1 ] || look typed
-  hide_ime; tap_scroll id "$PKG:id/fileImport" > /dev/null; look tapped
+  if [ -n "$1" ]; then give_password "$1" || return 1; fi
+  press_import
   for _ in $(seq 1 "${2:-6}"); do sleep 2; item filePreview | grep -q "Nothing would change" && return 0; done
-  look "import-${#1}"; return 1
+  return 1
 }
 look() { # name -> keeps what's on the screen (pictures of it are black: the app forbids them)
   dump; cp "$DUMP" "$OUT/screen-$1.xml"
@@ -49,6 +59,20 @@ look() { # name -> keeps what's on the screen (pictures of it are black: the app
 }
 tick() { find_scroll "$PKG:id/$1" > /dev/null; sleep 3; }           # a tick box on the file screen
 checked() { item "$1" > /dev/null; find_node id "$PKG:id/$1" | grep -q checked=true; }
+
+# ---- 0. a field low on the screen has to stay in view when the keyboard comes up ------------------------
+# Until 2.15 it didn't on Android 15 and later; the tests above had been scrolling fields up first.
+keyboard_check() { # name -> on an open screen: taps a field in the lower part, looks where it went
+  local xy="" at
+  for _ in $(seq 1 14); do dump; xy="$(python3 "$FY" field "$DUMP" $((SH * 70 / 100)) $((SH * 92 / 100)))" && break; xy=""; up_swipe; done
+  if [ -z "$xy" ]; then result "$1" INFO "no text field in the lower part of this screen"; return; fi
+  sh_ input tap $xy > /dev/null; sleep 3; dump
+  sh_ dumpsys input_method | grep -q 'mInputShown=true' || { result "$1" INFO "the keyboard didn't come up"; return; }
+  if at="$(python3 "$FY" typing "$DUMP")"; then result "$1" PASS "tapped at ${xy#* }, still in view at $at above the keyboard"
+  else result "$1" FAIL "tapped at ${xy#* }: the keyboard came up over it"; fi
+}
+open_limits user; keyboard_check keyboard-limits; home
+open_admin; keyboard_check keyboard-admin; home
 
 # ---- 1. saving: by anyone, and nothing secret in it ---------------------------------------------
 say "saving"
@@ -86,6 +110,8 @@ if echo "$PV" | grep -q "⚠ Unblock news.example.net" && echo "$PV" | grep -q "
   result files-looser-marked PASS "the preview marks what gets looser: $(echo "$PV" | tr '\n' ' ' | cut -c1-260)"
 else result files-looser-marked FAIL "$(echo "$PV" | tr '\n' ' ' | cut -c1-300)"; fi
 import_with "" 1; A="$(state)"; import_with "wrong-password-1" 2; B="$(state)"; FA="$(pref fails)"
+if [ "$HIDDEN" = 0 ] && [ "$TYPED" = yes ]; then result files-field-visible PASS "the password field stays in view above the keyboard"
+else result files-field-visible FAIL "tapping the password field put the keyboard over it"; fi
 if [ "$S0" = "$S1" ]; then result files-needs-password FAIL "couldn't stage it: nothing was changed first"
 elif [ "$A" = "$S1" ] && [ "$B" = "$S1" ] && [ "$FA" = 1 ]; then result files-needs-password PASS "nothing changed without the password or with a wrong one, which counted as a wrong attempt"
 else result files-needs-password FAIL "no password: $(differs "$S1" "$A") wrong password: $(differs "$S1" "$B") wrong attempts counted: $FA"; fi
@@ -210,13 +236,14 @@ sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 4; in_loc
 A="$(state)"
 if [ "$A" = "$SB" ]; then result files-off-now-back PASS "switched on again and released: the phone has the file's settings"; else result files-off-now-back FAIL "$(differs "$SB" "$A")"; fi
 
-pick mix.txt; find_scroll "$PKG:id/filePassword" > /dev/null; type_secret filePassword "$PW"; hide_ime
+pick mix.txt; give_password "$PW"
 sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW deny > /dev/null
 if wait_lockdown 25; then
   F="$(focus)"; on_file_screen || { sh_ am start -W -n "$PKG/.MainActivity" > /dev/null; say "the file screen was closed by the lockdown ($F)"; }
-  tap_scroll id "$PKG:id/fileImport" > /dev/null; sleep 8; A="$(state)"
-  if [ "$A" = "$SB" ]; then result files-not-in-lockdown PASS "with a lockdown on, the import button changed nothing"; else result files-not-in-lockdown FAIL "$(differs "$SB" "$A")"; fi
-else result files-not-in-lockdown FAIL "couldn't stage it: no lockdown"; fi
+  item fileInfo > /dev/null; T2="$TYPED"; press_import; sleep 8; A="$(state)"
+  if [ "$T2" != yes ]; then result files-not-in-lockdown FAIL "couldn't stage it: the password wasn't typed"
+  elif [ "$A" = "$SB" ]; then result files-not-in-lockdown PASS "with a lockdown on, the import button changed nothing"; else result files-not-in-lockdown FAIL "$(differs "$SB" "$A")"; fi
+else result files-not-in-lockdown FAIL "couldn't stage it: no lockdown"; fi   # that the button works otherwise: sections 3-6
 sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 4; in_lockdown && release_lockdown
 
 # ---- 8. the phone turned with a file open -------------------------------------------------------------------------------
@@ -239,22 +266,23 @@ G="/data/user_de/0/$PKG/shared_prefs/gate.xml"
 sh_ "echo 'p=\$(pidof $PKG); n=0; while [ \$n -lt 4000 ]; do if [ ! -e $G.bak ] && grep -q only.example.net $G; then kill -9 \$p; echo cut > /data/local/tmp/cut; exit; fi; n=\$((n+1)); sleep 0.01; done' > /data/local/tmp/cutter.sh" > /dev/null
 pick mix.txt; checked fileKeep && tick fileKeep
 sh_ rm -f /data/local/tmp/cut > /dev/null
-find_scroll "$PKG:id/filePassword" > /dev/null; type_secret filePassword "$PW"; hide_ime
+give_password "$PW"
 sh_ "nohup sh /data/local/tmp/cutter.sh > /dev/null 2>&1 &" > /dev/null
-tap_scroll id "$PKG:id/fileImport" > /dev/null; sleep 12
+press_import; sleep 12
 CUT="$(sh_ cat /data/local/tmp/cut)"; A="$(state)"; BAD=""
 [ "$A" = "$SMIX" ] || BAD="$BAD [settings: $(differs "$SMIX" "$A")]"
 for _ in $(seq 1 20); do [ "$(suspended_state "$LIMA")" = false ] && break; sleep 2; done
 [ "$(suspended_state "$LIMA")" = false ] || BAD="$BAD [the app whose limit is gone is still paused]"
 eff_has no_factory_reset && BAD="$BAD [the rule that's off now is still on]"
 sh_ dumpsys package "$LIMC" | grep -E 'READ_MEDIA_IMAGES: .*POLICY_FIXED' > /dev/null && BAD="$BAD [photo access is still denied]"
-if [ "$CUT" != cut ]; then result files-cut-short FAIL "couldn't stage it: the kill didn't happen"
+if [ "$CUT" != cut ] || [ "$TYPED" != yes ]; then result files-cut-short FAIL "couldn't stage it: the kill didn't happen"
 elif [ -z "$BAD" ]; then result files-cut-short PASS "killed right after the write: everything from the file was there, and in force once it was back"
 else result files-cut-short FAIL "$BAD"; fi
-home; pick b.txt; find_scroll "$PKG:id/filePassword" > /dev/null; type_secret filePassword "$PW"; hide_ime
-tap_scroll id "$PKG:id/fileImport" > /dev/null; sh_ "kill -9 \$(pidof $PKG)" > /dev/null; sleep 10
+home; pick b.txt; give_password "$PW"
+press_import; sh_ "kill -9 \$(pidof $PKG)" > /dev/null; sleep 10
 A="$(state)"
-if [ "$A" = "$SMIX" ] || [ "$A" = "$SB" ]; then result files-cut-early PASS "killed while it was checking the password: $([ "$A" = "$SB" ] && echo "all of the new settings" || echo "the old settings"), no mix"
+if [ "$TYPED" != yes ]; then result files-cut-early FAIL "couldn't stage it: the password wasn't typed"
+elif [ "$A" = "$SMIX" ] || [ "$A" = "$SB" ]; then result files-cut-early PASS "killed while it was checking the password: $([ "$A" = "$SB" ] && echo "all of the new settings" || echo "the old settings"), no mix"
 else result files-cut-early FAIL "neither the old nor the new settings: $(differs "$SMIX" "$A")"; fi
 
 # ---- 10. a phone set up from scratch: what the file is for ----------------------------------------------------------------------

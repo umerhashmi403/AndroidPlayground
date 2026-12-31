@@ -37,7 +37,6 @@ public class SitesActivity extends Activity {
         }
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         ScrollView scroll = new ScrollView(this);
-        Ui.fit(scroll);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
@@ -88,6 +87,7 @@ public class SitesActivity extends Activity {
         root.addView(browsers);
 
         setContentView(scroll);
+        Ui.fit(this);
         build();
     }
 

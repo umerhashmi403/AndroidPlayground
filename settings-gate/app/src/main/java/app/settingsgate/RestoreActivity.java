@@ -50,7 +50,6 @@ public class RestoreActivity extends Activity {
         }
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         ScrollView scroll = new ScrollView(this);
-        Ui.fit(scroll);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
@@ -91,6 +90,7 @@ public class RestoreActivity extends Activity {
         leave.setOnClickListener(v -> leave());
         root.addView(leave);
         setContentView(scroll);
+        Ui.fit(this);
     }
 
     @Override

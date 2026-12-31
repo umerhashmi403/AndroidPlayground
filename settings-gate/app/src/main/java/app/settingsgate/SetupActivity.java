@@ -32,6 +32,7 @@ public class SetupActivity extends Activity {
             return;
         }
         setContentView(R.layout.activity_setup);
+        Ui.fit(this);
         ((android.widget.TextView) findViewById(R.id.checklist)).setText(checklist(this));
         EditText pw1 = findViewById(R.id.pw1);
         EditText pw2 = findViewById(R.id.pw2);
