@@ -43,6 +43,10 @@ jobs:
           name: apks
           path: pavlok-guard/app/build/outputs/apk/**/*.apk
       - uses: actions/upload-artifact@v4
+        with:
+          name: testapp
+          path: pavlok-guard/testapp/build/outputs/apk/debug/testapp-debug.apk
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: results-unit
@@ -70,6 +74,10 @@ jobs:
         with:
           name: apks
           path: apks
+      - uses: actions/download-artifact@v4
+        with:
+          name: testapp
+          path: testapp
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -98,7 +106,7 @@ jobs:
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
           sleep 15
       - name: End-to-end tests
-        run: bash pavlok-guard/ci/e2e.sh apks/debug/app-debug.apk results/api-${{ matrix.api }} ${{ matrix.bluetooth }}
+        run: bash pavlok-guard/ci/e2e.sh apks/debug/app-debug.apk results/api-${{ matrix.api }} ${{ matrix.bluetooth }} testapp/testapp-debug.apk
       - name: Results
         if: always()
         run: |

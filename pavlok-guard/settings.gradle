@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "PavlokGuard"
-include ':app'
+include ':app', ':testapp'

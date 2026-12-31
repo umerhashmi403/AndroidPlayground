@@ -9,8 +9,11 @@ import org.json.JSONException;
 
 import java.security.GeneralSecurityException;
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Set;
 
 /** Saved settings and state, the admin password, and the log. Every write is synchronous, so a kill can't undo it. */
 final class Store {
@@ -48,6 +51,9 @@ final class Store {
 
     long num(String k) { return prefs.getLong(k, 0); }
     void num(String k, long v) { prefs.edit().putLong(k, v).commit(); }
+
+    Set<String> set(String k) { return new LinkedHashSet<>(prefs.getStringSet(k, Collections.emptySet())); }
+    void set(String k, Set<String> v) { if (!v.equals(set(k))) prefs.edit().putStringSet(k, v).commit(); }
 
     // ---- who may change things ----
 
