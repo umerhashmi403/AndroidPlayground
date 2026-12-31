@@ -6,7 +6,8 @@ LIMA=app.sgtest.lima; LIMB=app.sgtest.limb; LIMC=app.sgtest.limc
 . "$HERE/filescreen.sh"
 
 # ---- 0. a field low on the screen has to stay in view when the keyboard comes up ------------------------
-# Until 2.15 it didn't on Android 15 and later; the tests above had been scrolling fields up first.
+# On Android 16 and 17 it didn't until 2.15. The other suites scroll a field up before typing in it, so
+# they never saw it.
 keyboard_check() { # name -> on an open screen: taps a field in the lower part, looks where it went
   local xy="" at
   for _ in $(seq 1 14); do dump; xy="$(python3 "$FY" field "$DUMP" $((SH * 70 / 100)) $((SH * 92 / 100)))" && break; xy=""; up_swipe; done
