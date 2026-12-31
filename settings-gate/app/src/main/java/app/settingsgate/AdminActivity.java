@@ -26,7 +26,6 @@ import android.widget.Toast;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Only opened right after the password is verified (see Gate.consumeAdminAuthorization).
@@ -34,7 +33,7 @@ import java.util.concurrent.Executors;
  * the password; configChanges keeps a rotation from counting as leaving.
  */
 public class AdminActivity extends Activity {
-    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private final ExecutorService bg = Workers.single();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView protectedStatus;
 

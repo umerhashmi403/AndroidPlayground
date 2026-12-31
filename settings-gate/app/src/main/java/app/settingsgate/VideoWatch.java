@@ -29,7 +29,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 
 /**
@@ -63,7 +62,7 @@ final class VideoWatch {
     private final Runnable onClose;
     private final WindowOwners owners;
     private final Supplier<List<AccessibilityWindowInfo>> onScreen;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService worker = Workers.single();
     private final Map<String, VideoSense> senses = new HashMap<>();
     /** By window: an app can have several up, each in its own place. */
     private final Map<Integer, Rect> lastBounds = new HashMap<>();

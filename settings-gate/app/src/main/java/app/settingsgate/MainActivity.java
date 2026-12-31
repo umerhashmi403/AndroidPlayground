@@ -25,7 +25,6 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static volatile boolean foreground;
@@ -40,7 +39,7 @@ public class MainActivity extends Activity {
             + "adb shell pm grant app.settingsgate android.permission.WRITE_SECURE_SETTINGS\n"
             + "adb shell settings put system lock_to_app_enabled 0";
 
-    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private final ExecutorService bg = Workers.single();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable ticker = new Runnable() {
         @Override

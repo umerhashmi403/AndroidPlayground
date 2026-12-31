@@ -133,8 +133,9 @@ public class RestoreActivity extends Activity {
             b.setText("Switch on: " + Gate.itemLabel(item) + " (" + Gate.itemPackage(item) + ")");
             b.setAllCaps(false);
             b.setOnClickListener(v -> {
-                if (item.startsWith("running ")) {
-                    // Wake it: reconnect the service, then open the app itself.
+                if (item.startsWith("running ") || item.startsWith("accessibility service ")) {
+                    // Wake it, or put it back (the only item Settings Gate can switch on itself),
+                    // then open the app or Android's own page.
                     ComponentName cn = ComponentName.unflattenFromString(
                             item.substring(item.lastIndexOf(' ') + 1));
                     if (cn != null) Gate.rebindAccessibility(this, cn);

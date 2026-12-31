@@ -15,11 +15,10 @@ import android.widget.Toast;
 
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** First run after becoming device owner: set the password, then lock. */
 public class SetupActivity extends Activity {
-    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private final ExecutorService bg = Workers.single();
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     @Override

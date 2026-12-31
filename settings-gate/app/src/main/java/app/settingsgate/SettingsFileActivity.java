@@ -30,7 +30,6 @@ import android.widget.Toast;
 
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Saves the settings to a file and imports them from one (2.15). Anyone can save, open a file and see
@@ -43,7 +42,7 @@ public class SettingsFileActivity extends Activity {
     /** Changes that make nothing looser; the ones that do are always all listed. */
     private static final int MAX_LISTED = 80;
 
-    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private final ExecutorService bg = Workers.single();
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private TextView info, preview;

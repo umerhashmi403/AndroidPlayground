@@ -288,6 +288,21 @@ PY
 fi
 fi
 
+# ---- S14. Android closes the watchdog (as uiautomator does each time) while the screen keeps changing
+if want S14; then
+say "S14: the watchdog closed with news still on its way to it"
+crashes() { sh_ dumpsys dropbox --print data_app_crash | grep -cE "^Process: $PKG\$"; }
+C0="$(crashes)"; M="$(mark)"
+sh_ "echo 'n=0; while [ \$n -lt 1500 ]; do cmd statusbar expand-notifications; cmd statusbar collapse; n=\$((n+1)); done' > /data/local/tmp/shade.sh; nohup sh /data/local/tmp/shade.sh > /dev/null 2>&1 &" > /dev/null
+for _ in $(seq 1 50); do sh_ uiautomator dump /data/local/tmp/s14.xml > /dev/null; done
+sh_ pkill -f shade.sh > /dev/null; sleep 2; sh_ cmd statusbar collapse > /dev/null; sleep 6
+C1="$(crashes)"; N="$(since_mark "$M" | grep -c 'watchdog connected')"
+if [ "$N" -lt 25 ]; then result seams-watchdog-closed FAIL "couldn't stage it: the watchdog came back only $N times"
+elif [ "$C1" = "$C0" ] && [ -n "$(guard_caps)" ]; then result seams-watchdog-closed PASS "closed and back $N times with the shade opening and closing: no crash, and it's running"
+else result seams-watchdog-closed FAIL "$((C1 - C0)) crashes in $N times; running afterwards: $([ -n "$(guard_caps)" ] && echo yes || echo no)"; fi
+home
+fi
+
 # ---- S5. removing device owner leaves nothing behind
 if want S5; then
 say "S5: nothing is left behind when device owner is removed"
