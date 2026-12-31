@@ -581,7 +581,7 @@ and C) to put daily limits on and a stand-in browser for the blocked-sites check
 have a video player of their own (2.14). The tests drive the screen the way a user would. A run
 started by hand can name just the suites it wants.
 
-**How the tests are run (changed in 2.14.1).** Up to 2.14.0 there were 83 runs: 740 emulator jobs, about
+**How the tests are run (changed in 2.14.1 and 2.15).** Up to 2.14.0 there were 83 runs: 740 emulator jobs, about
 270 emulator hours. Going back over them showed what they had missed and wasted:
 
 | What the history showed | What changed |
@@ -593,6 +593,7 @@ started by hand can name just the suites it wants.
 | All 16 bugs fixed in 2.14.1 sat between features: the order of setup steps, a restart in the middle of something, turning the phone, a frozen app, two windows, removal. No suite looked there. | A new suite, `ci/seams.sh`, does only that. |
 | Problems outside what a check looks at went unseen. | Every suite ends with a health check: no crash or hang of Settings Gate, no app left paused that no rule claims, and nothing dropped from the expected list. |
 | 45.8 hours went on testing code on `main` that had just been tested on the branch, and 6.9 on README changes. | A full pass leaves a mark for that exact code; a run that finds the mark skips the emulators. READMEs don't count as code. |
+| A check can pass for the wrong reason (2.15). The first fix for fields behind the keyboard did nothing, and put the first lines of every screen back behind the title bar. The new check called the field "in view", because Android lists a field that's behind the keyboard too. The full pass caught it. | The check asks Android where the keyboard is and compares. It was then seen failing on 2.14.1 and on that first fix, and passing only on the real one. |
 | Typing mistakes in scripts and run settings cost whole runs. | Scripts and settings are checked before anything is built. |
 
 Results for 2.15.0 (December 31, 2026), from the last full run on Android 15, 16 and 17: the main suite
@@ -638,7 +639,8 @@ the app.
 | Settings Gate killed right after the settings were written | All of the file's settings were there, and in force as soon as it was back. |
 | Killed just after the button was pressed | The old settings or the new ones in full, never a mix. |
 | Device owner removed and set up again from scratch | One import brought every setting back into force, with the running video plan's end as before; the blocker was guarded again. |
-| A text field low on the screen, keyboard up | Stays in view in *Daily limits* and Admin options. On 2.14.1 the keyboard covered it on Android 16 and 17. |
+| Every screen's place | Between the title bar and the bottom bar, first line below the title bar. |
+| A text field low on the screen, keyboard up | Ends above the keyboard in *Daily limits*, Admin options and the import screen. On 2.14.1 it was out of sight on Android 16 and 17. (The Android 15 emulator shows only a thin strip of keyboard, so it can't tell.) |
 
 **Seams suite (new in 2.14.1).** A review of the code had turned up 16 likely bugs. Each check below first ran
 against 2.14.0, where it failed on Android 15, 16 and 17, and then against 2.14.1, where all 38 of the
