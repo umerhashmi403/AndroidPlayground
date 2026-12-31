@@ -59,3 +59,19 @@ expect_lockdown upgrade-lockdown "dumpsys deviceidle whitelist -$BLOCKER" "dumps
 open_app; tap_scroll id "$PKG:id/limits" > /dev/null; sleep 2
 if focus | grep -q LimitsActivity; then result upgrade-limits-screen PASS "Daily limits opens"; else result upgrade-limits-screen FAIL "$(focus)"; fi
 home
+
+# 2.15: what a phone that was set up with an older version has can be saved, and opened again without
+# a line this version can't read.
+. "$HERE/filescreen.sh"
+sh_ "rm -f $DL/*" > /dev/null
+open_file_screen; tap_scroll id "$PKG:id/fileSave" > /dev/null; sleep 6; back; home
+NAME="$(sh_ ls -1 $DL/ | grep '^SettingsGate-settings-.*[.]txt$' | tail -1)"
+if [ -z "$NAME" ]; then result upgrade-save-settings FAIL "no file in Downloads"
+else
+  adb pull "$DL/$NAME" "$W/a.txt" > /dev/null; D="$(differs "$(python3 "$FY" lines "$W/a.txt")" "$(state)")"
+  pick "$NAME"; PV="$(item filePreview)"
+  if [ -n "$D" ]; then result upgrade-save-settings FAIL "the file and the saved state differ: $D"
+  elif [ "$PV" = "Nothing would change: the phone already has these settings." ]; then result upgrade-save-settings PASS "everything from $OLDV was saved and read back ($(python3 "$FY" lines "$W/a.txt" | wc -l) settings)"
+  else result upgrade-save-settings FAIL "opened again: $(echo "$PV" | tr '\n' ' ' | cut -c1-300)"; fi
+fi
+home
