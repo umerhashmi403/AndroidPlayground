@@ -498,7 +498,7 @@ password holder, or delete it** if you never plan to update.
 
 Admin options › **Remove device owner**. That unlocks everything, clears the rules, unpauses every app,
 shows hidden ones, takes the site filter's VPN away, switches the watchdog off and gives up device
-ownership. (Until 2.14.1 other browsers, hidden apps and the VPN could be left behind.) Then uninstall
+ownership. (Until 2.14.1 other browsers stayed paused and the VPN stayed on.) Then uninstall
 Settings Gate like any other app.
 
 ## Building from source
