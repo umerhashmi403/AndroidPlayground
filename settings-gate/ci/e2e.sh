@@ -144,7 +144,9 @@ unlock_apps_wait() {
   return 1
 }
 installed() { sh_ pm path "$1" | grep -q package:; }
-open_app() { sh_ input keyevent KEYCODE_WAKEUP > /dev/null; sh_ am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 1.5; }
+# "... isn't responding": counted by the health check at the end; here it's only in the way.
+wait_anr() { sh_ dumpsys window | grep 'mCurrentFocus=' | grep -q 'Not Responding' && { say "closing \"isn't responding\""; tap_node id android:id/aerr_wait > /dev/null; sleep 2; }; return 0; }
+open_app() { sh_ input keyevent KEYCODE_WAKEUP > /dev/null; wait_anr; sh_ am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 1.5; }
 enter_password() { # the button may sit below the fold (2.12 added one above Admin options)
   open_app; type_secret password "$1" || return 1; hide_ime; tap_node id "$PKG:id/$2" || tap_scroll id "$PKG:id/$2"; }
 uptime_s() { sh_ cut -d. -f1 /proc/uptime; }
@@ -314,6 +316,7 @@ health() {
 finish() {
   grep -q '^stopped |' "$RES" || { say "health check"; health; }
   say "collecting logs"
+  [ -s "$OUT/dropbox.txt" ] || { sh_ dumpsys dropbox --print data_app_crash; sh_ dumpsys dropbox --print data_app_anr; } > "$OUT/dropbox.txt"
   [ -n "${STREAM:-}" ] && { pkill -P "$STREAM" 2> /dev/null; kill "$STREAM" 2> /dev/null; }
   timeout 30 adb logcat -d -v threadtime > "$OUT/logcat-full.txt" 2> /dev/null || true
   timeout 30 adb logcat -d -v brief -s SettingsGate:* > "$OUT/app-log.txt" 2> /dev/null || true
@@ -384,6 +387,11 @@ fi
 sh_ am start -W -n "$SETTINGS/.Settings" > /dev/null; sleep 3
 sh_ am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 home; sh_ am force-stop "$SETTINGS" > /dev/null
+# Just after its first start the emulator is still busy setting itself up. 24 of the 35 suites that
+# went badly wrong up to 2.14.0 began with a failed setup step, so wait until it's calmer (two minutes
+# at most).
+for _ in $(seq 1 24); do LOAD="$(sh_ cut -d. -f1 /proc/loadavg)"; [ "${LOAD:-9}" -lt 4 ] && break; sleep 5; done
+say "load ${LOAD:-?} before the setup"
 
 # ---- setup -----------------------------------------------------------------------------------
 for attempt in $(seq 1 36); do

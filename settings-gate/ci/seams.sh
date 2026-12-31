@@ -205,6 +205,13 @@ else
   chrome_ready
   add_site 'https://www.example.com/Some/Page'; add_site 'https://www.example.com/watch?v=AbC'
   LIST="$(pref blocked_sites | tr '\n' ' ')"; sleep 3
+  as_root; GIVEN="$(sh_ cat "/data/system/users/0/res_$CHROME.xml" | tr -d '\n' | grep -oE '\[.*\]' | cut -c1-300)"
+  # Chrome started from nothing, by a link to a blocked page: does it have its list in time?
+  K1="$(chrome_page 'https://www.example.com/Some/Page' cold-1)"; home
+  sh_ am force-stop "$CHROME" > /dev/null; sleep 2
+  K2="$(chrome_page 'https://www.example.com/Some/Page' cold-2)"; home
+  result seams-cold-chrome INFO "first page after starting Chrome: $K1, and once more: $K2 (Chrome was given: $GIVEN)"
+  C0="$(chrome_page 'https://www.example.org/' open-page)"; home; say "a page that isn't blocked: $C0"
   C1="$(chrome_page 'https://www.example.com/Some/Page' capitals)"; home
   C2="$(chrome_page 'https://www.example.com/watch?v=AbC' one-page)"; home
   C3="$(chrome_page 'https://www.example.com/watch?v=Other' another-page)"; home

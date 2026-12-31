@@ -522,6 +522,19 @@ and C) to put daily limits on and a stand-in browser for the blocked-sites check
 have a video player of their own (2.14). The tests drive the screen the way a user would. A run
 started by hand can name just the suites it wants.
 
+**How the tests are run (changed in 2.14.1).** Up to 2.14.0 there were 83 runs: 740 emulator jobs, about
+270 emulator hours. Going back over them showed what they had missed and wasted:
+
+| What the history showed | What changed |
+|---|---|
+| No run was ever green: the stock Wi-Fi tile fails on Android 17 every time, so a red run said nothing. | Failures that are understood are listed in `ci/known-failures.txt` and shown as KNOWN. Anything else turns the run red. |
+| 34 jobs made up 768 of the 1,229 failed checks. Most had failed a setup step and then ran on for 12.8 hours in all. | A suite stops at a failed setup step, and waits for the emulator to calm down before starting. |
+| 79 of 310 checks had never failed once, and nobody had checked that they could. The first-password lockdown went unnoticed from 2.2 to 2.13 because tests started from a lockdown that was already on. | A run can build an older version of the app and test it with today's tests (`app_ref`), so a new check is first seen failing on the version with the bug. Lockdown checks first make sure none is on. |
+| All 16 bugs fixed in 2.14.1 sat between features: the order of setup steps, a restart in the middle of something, turning the phone, a frozen app, two windows, removal. No suite looked there. | A new suite, `ci/seams.sh`, does only that. |
+| Problems outside what a check looks at went unseen. | Every suite ends with a health check: no crash or hang of Settings Gate, no app left paused that no rule claims, and nothing dropped from the expected list. |
+| 45.8 hours went on testing code on `main` that had just been tested on the branch, and 6.9 on README changes. | A full pass leaves a mark for that exact code; a run that finds the mark skips the emulators. READMEs don't count as code. |
+| Typing mistakes in scripts and run settings cost whole runs. | Scripts and settings are checked before anything is built. |
+
 Results for 2.14.0 (December 27, 2026), from the last full run on Android 15, 16 and 17. The run did
 the main suite twice per version, plus the video, extended, upgrade and adb cut-off tests.
 
