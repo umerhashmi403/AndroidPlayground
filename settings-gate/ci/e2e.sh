@@ -164,8 +164,11 @@ enter_password() { # the button may sit below the fold (2.12 added one above Adm
 uptime_s() { sh_ cut -d. -f1 /proc/uptime; }
 REBOOTED=0; ENGAGED=""
 wait_restart() { # since-uptime -> sets REBOOTED, ENGAGED
+  # Up to a minute: Settings Gate may hold a restart back a few seconds, and on a busy emulator
+  # Android has taken 28 s to go down.
+  local until=$(( $(date +%s) + 60 ))
   REBOOTED=0
-  for _ in $(seq 1 40); do
+  while [ "$(date +%s)" -lt "$until" ]; do
     local u; u="$(timeout 5 adb shell cut -d. -f1 /proc/uptime 2> /dev/null | tr -d '\r')"
     if [ -z "$u" ] || [ "$u" -lt "$1" ] 2> /dev/null; then REBOOTED=1; return; fi
     [ -z "$ENGAGED" ] && timeout 5 adb shell dumpsys activity activities 2> /dev/null | grep -qE 'mLockTaskModeState=(PINNED|LOCKED)' && ENGAGED="pin engaged"

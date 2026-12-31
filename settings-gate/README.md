@@ -664,6 +664,9 @@ suite's checks passed on all three:
 | A DNS answer too big for one packet, through the site filter | timed out after 10 s | 1,018 bytes came through |
 | *Remove device owner* with a site blocked and a new app hidden | other browser still paused, VPN still on | nothing left behind |
 
+2.15 added a 39th check: the watchdog closed 50 times while the notification shade opens and closes. The
+old code crashed once in 50 on Android 15 and 17; the new code never did.
+
 One bug could be shown only in part: a restore session could drop an item that went off in the instant it
 finished. The same code did it with *Release anyway* (second row), but three finishes per run with a
 permission switching on and off several times a second never hit that instant.
@@ -777,7 +780,7 @@ while the photo picker's package was paused:
 **Fixed along the way:**
 
 - 2.15: on Android 16 and 17 the keyboard could cover the field being typed in when it was low on the screen (*Daily limits*, for one), on every screen that scrolls. The tests had never seen it, because they scroll a field up before typing in it.
-- 2.15: the watchdog could crash when Android closed it while news of the screen was still on its way to it. Android started it again by itself. One full pass caught it once, among more than a thousand closings; a new check that opens and closes the notification shade while the watchdog is closed 50 times made 2.14.1's code crash on Android 15 and 17.
+- 2.15: the watchdog could crash when Android closed it while news of the screen was still on its way to it. Android started it again by itself. One full pass caught it once, among more than a thousand closings; a new check that opens and closes the notification shade while the watchdog is closed 50 times made the old code crash on Android 15 and 17.
 - 2.15: in the restore session, *Switch on: Accessibility service…* only opened Android's page. It now also switches the service back on itself, which it's allowed to do.
 - 2.14.1: the 16 bugs in the seams table above, and the hang found with them. After the update, a dropped battery check for Settings Gate itself comes back on its own if it's still exempt. Blocked pages with capitals have to be added again.
 - 2.14: setting the password for the first time started a lockdown at once. Settings Gate switches its own watchdog on at that moment, and took finding it off for tampering. It ended like any other lockdown, and went unnoticed because the tests start lockdowns soon afterwards anyway. A phone that's already set up isn't affected.
