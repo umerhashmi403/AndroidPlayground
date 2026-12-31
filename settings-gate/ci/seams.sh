@@ -311,7 +311,7 @@ if ! [ "$D0" -gt 512 ] 2> /dev/null; then result seams-big-dns-answer INFO "no b
 elif [ "$VPN" != "$PKG" ]; then result seams-big-dns-answer INFO "the site filter wasn't on"
 elif [ "$D1" -gt 512 ] 2> /dev/null; then result seams-big-dns-answer PASS "$D1 bytes came through the site filter ($D0 without it)"
 else result seams-big-dns-answer FAIL "$D0 bytes without the site filter; with it: $D1"; fi
-enter_password "$PW" admin; for _ in $(seq 1 30); do focus | grep -q AdminActivity && break; sleep 0.5; done
+open_admin
 tap_scroll any '(remove device owner)' --clickable > /dev/null; sleep 1.5; tap_node any '(remove)' --clickable > /dev/null; sleep 5
 tap_node any '(ok)' --clickable > /dev/null; sleep 2
 LEFT=""

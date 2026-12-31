@@ -11,8 +11,7 @@ find_scroll_any() { # selector... -> taps it, scrolling in the top half (clear o
 }
 open_limits() { # admin|user
   if [ "$1" = admin ]; then
-    enter_password "$PW" admin
-    for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+    open_admin
     tap_node id "$PKG:id/adminLimits" > /dev/null
   else
     open_app; tap_scroll id "$PKG:id/limits" > /dev/null

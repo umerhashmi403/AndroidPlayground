@@ -24,8 +24,7 @@ slow_up() { sh_ input swipe $((SW / 2)) $((SH * 7 / 10)) $((SW / 2)) $((SH * 3 /
 to_top() { for _ in $(seq 1 14); do sh_ input swipe $((SW / 2)) $((SH / 4)) $((SW / 2)) $((SH * 8 / 10)) 120 > /dev/null; done; sleep 1; }
 video_open() { # user|admin
   if [ "$1" = admin ]; then
-    enter_password "$PW" admin
-    for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+    open_admin
     tap_scroll id "$PKG:id/adminVideo" > /dev/null
   else
     open_app; tap_scroll id "$PKG:id/video" > /dev/null

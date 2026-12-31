@@ -481,7 +481,7 @@ Not visible to Settings Gate, so not watched:
   get past the VPN. Proxies such as Google Translate's page proxy (`translate.goog`) can show a
   blocked site from another address, so add those too if needed. A browser on the protected-apps
   list can't be paused. If Chrome is closed when a page is blocked, the first page it opens next can
-  still be that one: Chrome reads its list a moment after it starts. From then on it's blocked. Whole
+  still be that one (probably because Chrome reads its list a moment after it starts). From then on it's blocked. Whole
   sites aren't affected, since the VPN blocks those by name.
 - **Checked by hand on one Galaxy phone only** (S24 FE, One UI 8.5). The automated tests run on
   Google's Android 15, 16 and 17 emulators.
@@ -560,6 +560,35 @@ the installing rule lifted for updates afterwards, with sideloading still blocke
 screenshot permission video blocking needs, there right after the update.
 
 **adb cut-off on 17:** setting the password cut adb off.
+
+**Seams suite (new in 2.14.1).** Reading the code had turned up 16 likely bugs. Each check below first ran
+against 2.14.0, where it failed on Android 15, 16 and 17, and then against 2.14.1:
+
+| Check | 2.14.0 | 2.14.1 |
+|---|---|---|
+| Protected apps saved after Settings Gate was exempted from battery optimisation; exemption then removed | its own battery check had been dropped, so no lockdown | lockdown |
+| *Release anyway*, with a second permission switched off after the question came up | the second one was dropped from the expected list too, without a word | only the listed one is given up; the other starts the lockdown again |
+| Restore session: one item comes back as another goes off | the button still named the first | the button names the one that's off |
+| A blocker's service that crashed four times in a row | reconnected, and switched on again in the middle of that | one reconnect, running again after 9–13 s |
+| A limit raised after its 5-minute warning | no second warning | warned again |
+| Phone turned sideways on the password versions of *Daily limits*, *Blocked sites*, *Photos and videos* and *Video blocking* | all four closed | all four stay open |
+| A video with a small second window of the same app over it | not closed within 40 s | closed after 9–10 s |
+| A closed app showing a chat bubble from the background | Back was pressed in the app in front | the app in front stays open |
+| A closed app's call screen | closed | stays open; closed again after hanging up |
+| A frozen app in front while a blocker's service is switched off | back on after 17–19 s | back on after 0.05–0.2 s |
+| `www.example.com/Some/Page` blocked | opened | blocked |
+| `www.example.com/watch?v=AbC` blocked as one page | every `/watch` page was blocked | only that one is |
+| Settings Gate killed while releasing a lockdown | 90 s later apps still paused and calls still blocked | finished as soon as it's back |
+| A DNS answer too big for one packet, through the site filter | timed out after 10 s | 1,018 bytes came through |
+| *Remove device owner* with a site blocked and a new app hidden | other browser still paused, VPN still on | nothing left behind |
+
+One bug could be shown only in part: a restore session could drop an item that went off in the instant it
+finished. The same code did it with *Release anyway* (second row), but three finishes per run with a
+permission switching on and off several times a second never hit that instant.
+
+The suite also found one nobody had listed. Right after the watchdog connects, Android can take up to 5
+seconds to list the windows on screen, and the watchdog asked twice on its main thread: on a busy
+emulator it hung for 10 seconds, and Android reported it as not responding. It now waits on a thread of its own.
 
 **Video blocking (2.14, all passed on 15, 16 and 17), 10 seconds of video allowed unless noted:**
 
@@ -665,6 +694,7 @@ while the photo picker's package was paused:
 
 **Fixed along the way:**
 
+- 2.14.1: the 16 bugs in the seams table above, and the hang found with them. After an update, a dropped battery check for Settings Gate itself comes back on its own if it's still exempt. Blocked pages with capitals have to be added again.
 - 2.14: setting the password for the first time started a lockdown at once. Settings Gate switches its own watchdog on at that moment, and took finding it off for tampering. It ended like any other lockdown, and went unnoticed because the tests start lockdowns soon afterwards anyway. A phone that's already set up isn't affected.
 - 2.14: on Android 15 and later, the first lines of *Daily limits*, *Blocked sites*, *Photos and videos*, *Blocker status* and the restore screen were hidden behind the title bar, and the keyboard covered the end of the lists. Each screen now starts below the bar; a test checks all but the restore screen.
 - 2.12: Android 17 reports a permission that adb granted past the policy as still denied, so Settings Gate now checks the grant itself before deciding it's denied. Giving access back now clears the policy whatever state it's in.

@@ -472,8 +472,7 @@ must "the password didn't take"
 
 # Protect the blocker through Admin options (the UI a person would use).
 protect_blocker() {
-  enter_password "$PW" admin
-  for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+  open_admin
   focus | grep -q AdminActivity || { echo "Admin options didn't open ($(focus))"; return 1; }
   # Bring the field into the top third first: with the keyboard up, a Save button lower down
   # would sit under the keyboard and the tap would land on a key.
@@ -797,8 +796,7 @@ if installed "$SIDELOAD"; then result uninstall-while-apps-unlocked FAIL "$OUTU"
 # Rules switched off in Admin options stay off with everything else locked: sideloading for good.
 set_rule() { # text-regex on|off -> 0 when the switch ends in that state
   local want="$2" hit=""
-  enter_password "$PW" admin
-  for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+  open_admin
   for _ in $(seq 1 16); do dump && hit="$(find_node text "$1")" && break; hit=""; up_swipe; done
   [ -n "$hit" ] || { home; return 1; }
   case "$hit" in *checked=true*) cur=on ;; *) cur=off ;; esac
@@ -869,8 +867,7 @@ frp_status() {
     down_swipe
   done
 }
-enter_password "$PW" admin
-for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+open_admin
 if focus | grep -q AdminActivity; then
   sleep 1.5
   find_scroll "$PKG:id/frpAccounts" > /dev/null
@@ -1069,8 +1066,7 @@ else result reboot-relocks FAIL "still unlocked after the restart"; fi
 
 # ---- 9. remove device owner ---------------------------------------------------------------------
 for _try in 1 2; do
-  enter_password "$PW" admin
-  for _ in $(seq 1 30); do focus | grep -q AdminActivity && break; sleep 0.5; done
+  open_admin
   focus | grep -q AdminActivity && break
   home; sleep 3
 done

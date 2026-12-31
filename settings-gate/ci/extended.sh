@@ -269,8 +269,7 @@ else
     result expect-not-paused-protected INFO "couldn't pause the test app before protecting it: $(why_not_suspended) ($PSO)"
   else
     protect_two() {
-      enter_password "$PW" admin
-      for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+      open_admin
       focus | grep -q AdminActivity || { echo "Admin options didn't open ($(focus))"; return 1; }
       # With the field in the top part of the screen, Save stays clear of the keyboard and the
       # gesture bar.
@@ -871,8 +870,7 @@ else
     result sites-lookup-log FAIL "couldn't switch Diagnostics mode on"
   fi
   # Unblock with the password.
-  enter_password "$PW" admin
-  for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+  open_admin
   tap_scroll id "$PKG:id/adminSites" > /dev/null
   for _ in $(seq 1 20); do focus | grep -q SitesActivity && break; sleep 0.5; done
   tap_node desc '(unblock example\.com)' > /dev/null; sleep 2; home
@@ -905,8 +903,7 @@ find_scroll_info() { # selector... -> prints the node (ui.py's line) without tap
 }
 media_open() { # user|admin
   if [ "$1" = admin ]; then
-    enter_password "$PW" admin
-    for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+    open_admin
     tap_scroll id "$PKG:id/adminMedia" > /dev/null
   else
     open_app; tap_scroll id "$PKG:id/media" > /dev/null
