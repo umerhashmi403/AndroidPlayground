@@ -38,9 +38,14 @@ pick() { # name -> picks it in the file picker; its text is then in INFO
 import_with() { # password, or "" for none [looks] -> 0 when the screen then says there's nothing left to change
   find_scroll "$PKG:id/filePassword" > /dev/null || return 1
   [ -n "$1" ] && type_secret filePassword "$1"
-  hide_ime; tap_scroll id "$PKG:id/fileImport" > /dev/null
+  [ "$2" = 1 ] || look typed
+  hide_ime; tap_scroll id "$PKG:id/fileImport" > /dev/null; look tapped
   for _ in $(seq 1 "${2:-6}"); do sleep 2; item filePreview | grep -q "Nothing would change" && return 0; done
-  return 1
+  look "import-${#1}"; return 1
+}
+look() { # name -> keeps what's on the screen (pictures of it are black: the app forbids them)
+  dump; cp "$DUMP" "$OUT/screen-$1.xml"
+  say "$1: $(focus) | password field: $(find_node id "$PKG:id/filePassword") | button: $(find_node id "$PKG:id/fileImport") | $(sh_ dumpsys input_method | grep -oE 'mInputShown=[a-z]+' | head -1)"
 }
 tick() { find_scroll "$PKG:id/$1" > /dev/null; sleep 3; }           # a tick box on the file screen
 checked() { item "$1" > /dev/null; find_node id "$PKG:id/$1" | grep -q checked=true; }
@@ -91,6 +96,8 @@ if [ "$(sh_ dumpsys package app.sgtest.browser | grep -m1 -oE 'suspended=(true|f
 elif [ "$(pref fails)" = 0 ]; then result files-import-enforced PASS "the other browser is still paused; the wrong attempt was cleared"
 else result files-import-enforced FAIL "wrong attempts still $(pref fails)"; fi
 home
+
+[ "${ONLY:-}" = S3 ] && return 0   # "only": "S3" stops here
 
 # ---- 4. a file with something in every part, edited by hand --------------------------------------------
 say "every kind of setting"
@@ -215,7 +222,10 @@ sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 4; in_loc
 # ---- 8. the phone turned with a file open -------------------------------------------------------------------------------
 pick mix.txt; tick fileKeep; PV="$(item filePreview)"
 sh_ settings put system accelerometer_rotation 0 > /dev/null; sh_ settings put system user_rotation 1 > /dev/null; sleep 4
+# On its side the screen is as wide as it was high: the swipes have to know.
+T="$SW"; SW="$SH"; SH="$T"
 F="$(focus)"; PV2="$(item filePreview)"; checked fileKeep && K=yes || K=no
+T="$SW"; SW="$SH"; SH="$T"
 sh_ settings put system user_rotation 0 > /dev/null; sleep 3
 if echo "$F" | grep -q SettingsFileActivity && [ -n "$PV" ] && [ "$PV" = "$PV2" ] && [ "$K" = yes ]; then result files-rotation PASS "the open file, its preview and the ticked box were still there"
 else result files-rotation FAIL "screen $F, box ticked: $K, preview $([ "$PV" = "$PV2" ] && echo same || echo changed)"; fi

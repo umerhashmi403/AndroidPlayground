@@ -14,6 +14,11 @@ except (ET.ParseError, OSError) as e:
 values = {n.get("name"): (n.text if n.tag == "string" else n.get("value")) or "" for n in root}
 if sys.argv[2:] == ["--settings"]:
     out = []
+    # Until the paused list is saved once, Settings Gate uses its default (Gate.DEFAULT_GUARDED).
+    values.setdefault("packages", "\n".join((
+        "com.android.settings", "com.android.settings.intelligence", "com.google.android.settings.intelligence",
+        "com.samsung.android.lool", "com.samsung.android.app.routines", "com.google.android.apps.wellbeing",
+        "com.samsung.android.forest")))
     for key, word in (("protected", "protected"), ("expected", "expected"), ("packages", "paused"), ("limits", "limit"),
                       ("blocked_sites", "site"), ("media_blocked", "media"), ("picker_apps", "picker")):
         out += [f"{word} {x}" for x in values.get(key, "").split("\n") if x]

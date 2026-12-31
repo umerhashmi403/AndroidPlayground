@@ -1,4 +1,4 @@
-# Settings Gate 2.14.1
+# Settings Gate 2.15.0
 
 A device-owner app for Android 10–17 (built for a Samsung Galaxy S24 FE, SM-S721U1). It replaces Family Link's
 install approvals and punishes tampering with your blocker apps:
@@ -94,6 +94,11 @@ install approvals and punishes tampering with your blocker apps:
   for longer, cover more apps. Loosening or cancelling needs the password. Starting sooner doesn't
   end it sooner. Notifications from a closed app still arrive. 2.14.1: while the phone rings or is in
   a call, a closed app can show its call screen; it's closed again afterwards.
+- **Save and import settings (2.15).** Everything set in Settings Gate can be saved to a text file and
+  imported again, after a factory reset or on another phone. **Anyone can save, open a file and see
+  what it would change; importing needs the password.** Before that it lists every change, with the
+  ones that make something looser marked first, and says whether the file is just as this Settings
+  Gate saved it. See *Saving and importing settings* below.
 
 The password unlocks **Settings** (the tamper checks, the date and default-apps rules and the paused
 list) and **app installs and uninstalls** separately, each for 5–60 minutes. Both relock on a timer, with *Lock now*, and on every restart. Quick-panel toggles (Wi-Fi,
@@ -310,6 +315,56 @@ Common errors:
   *Daily limits (any change)* can raise or remove them too.
 - A notification counts down and has a *Lock now* button, which locks both.
 
+## Saving and importing settings
+
+*Save or import settings* on the main screen (2.15).
+
+**Saving.** *Save settings to a file* writes `Download/SettingsGate-settings-<date>.txt` and offers to
+share it. A factory reset wipes Downloads, so keep a copy off the phone. It's plain text: anyone who has
+it can read your blocked sites, limits and protected apps.
+
+| In the file | Not in the file |
+|---|---|
+| Protected apps and what each is expected to keep | The password, in any form (a hash could be guessed at on a computer) |
+| The list paused while Settings is locked | Reset protection: a wrong Google account there could lock the phone for good, so it's typed again |
+| Protections and rules, on or off | Android's own permissions: accessibility, display over other apps, battery exemptions and the rest have to be given again |
+| Daily limits | Today's used time |
+| Blocked sites | Unlocks, lockdowns and the logs |
+| Photos and videos, photo and Files picker | The apps themselves and their own settings |
+| Video blocking, with a running plan's end | Device owner and the adb commands from setup |
+
+**Importing.** *Open a settings file* shows what would change on this phone:
+
+- ⚠ lines come first: anything that gets looser, and newly protected apps (a protected app works during a
+  lockdown and can't have a daily limit). They're always all listed.
+- Whether the file was changed. Each file is sealed with a key that never leaves the phone. *Unchanged
+  since* means exactly that. On a phone that was reset the old key is gone, so it can only say the
+  file comes from elsewhere: then read the list, not only the ⚠ lines.
+- *Keep whatever is stricter on the phone now* only adds from the file. Without it the phone ends up as
+  the file says.
+- *Don't expect what's off right now*, ticked: an expected permission that's off would start the
+  lockdown once Settings is locked. Switch it on, then open the file again to have it expected.
+
+Then the password holder types the password and taps *Import these settings*. Wrong passwords count
+towards the lockout, as everywhere else. If something on the phone changed after the list was shown,
+it's shown again first. All settings are written at once, so a restart halfway leaves the old ones or
+the new ones, never a mix.
+
+Good to know:
+
+- An app that isn't installed isn't protected by an import: it would start a lockdown as soon as it was
+  installed without its permissions. Install and set up your blockers first. Limits and blocks for
+  apps that aren't there are kept and count once they are.
+- A video plan that's waiting or running can get stricter by an import, never end sooner. A plan in the
+  file that's already over only brings its settings for next time.
+- A section you delete from the file is left as it is on the phone; an empty one is emptied there.
+  Editing breaks the seal, so the import says so.
+- Nothing can be imported during a lockdown.
+- A file from a newer Settings Gate with a newer format is refused.
+
+**After a factory reset:** do steps 1–10 of the one-time setup above (accounts back in, blockers
+installed and given their permissions, password set). Then import the file instead of step 11.
+
 ## Admin options (password)
 
 - **Daily limits (any change).** The same list, where limits can also be raised or removed.
@@ -513,7 +568,7 @@ keyAlias=settingsgate
 keyPassword=...
 ```
 
-Package: `app.settingsgate` (v2.14.1) · min Android 10 (API 29) · target API 35 · no third-party libraries.
+Package: `app.settingsgate` (v2.15.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
 
 ## Tests
 
