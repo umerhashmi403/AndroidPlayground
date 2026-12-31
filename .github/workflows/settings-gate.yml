@@ -33,6 +33,7 @@ env:
      {"api":"37.0","scenario":"extended","rep":1},{"api":"36","scenario":"extended","rep":1},{"api":"35","scenario":"extended","rep":1},
      {"api":"37.0","scenario":"video","rep":1},{"api":"36","scenario":"video","rep":1},{"api":"35","scenario":"video","rep":1},
      {"api":"37.0","scenario":"seams","rep":1},{"api":"36","scenario":"seams","rep":1},{"api":"35","scenario":"seams","rep":1},
+     {"api":"37.0","scenario":"files","rep":1},{"api":"36","scenario":"files","rep":1},{"api":"35","scenario":"files","rep":1},
      {"api":"37.0","scenario":"upgrade","rep":1},{"api":"36","scenario":"upgrade","rep":1},{"api":"35","scenario":"upgrade","rep":1}]
 
 jobs:

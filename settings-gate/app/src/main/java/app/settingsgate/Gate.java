@@ -110,6 +110,7 @@ final class Gate {
     };
     private static final String K_KEEP_ADMINS = "keep_admins";       // protected apps' device admins
     private static final String K_MIGRATED = "migrated";             // last version whose upgrade ran
+    private static final String K_FILE_KEY = "file_key";             // seals saved settings files (2.15)
     private static final String K_LAST_ADMIN_OFF = "last_admin_off";
     private static final String K_ADMIN_REPORTED = "admin_reported";
 
@@ -192,7 +193,7 @@ final class Gate {
         }
     }
 
-    private static final Pattern PACKAGE_NAME =
+    static final Pattern PACKAGE_NAME =
             Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
 
     private static long adminAuthAt = -1;
@@ -392,14 +393,14 @@ final class Gate {
             for (String d : defaultExpectations(c, p)) if (cur == null || cur.contains(d)) exp.add(d);
         }
         setExpectedInternal(c, exp);
-        DevicePolicyManager dpm = dpm(c);
-        for (String p : old) {
-            if (!pkgs.contains(p)) {
-                step("unblock uninstall " + p, () -> dpm.setUninstallBlocked(admin(c), p, false));
-                step("release permissions " + p, () -> setGrantedPermissionsFixed(c, p, false));
-            }
-        }
+        for (String p : old) if (!pkgs.contains(p)) unprotect(c, p);
         enforce(c);
+    }
+
+    /** Lets go of an app that's no longer protected. */
+    private static void unprotect(Context c, String p) {
+        step("unblock uninstall " + p, () -> dpm(c).setUninstallBlocked(admin(c), p, false));
+        step("release permissions " + p, () -> setGrantedPermissionsFixed(c, p, false));
     }
 
     /**
@@ -556,6 +557,10 @@ final class Gate {
     }
 
     private static void setExpectedInternal(Context c, Set<String> exp) {
+        putExpected(prefs(c).edit(), exp).commit();
+    }
+
+    private static SharedPreferences.Editor putExpected(SharedPreferences.Editor to, Set<String> exp) {
         Set<String> a11y = new LinkedHashSet<>(), admins = new LinkedHashSet<>();
         for (String e : exp) {
             String last = e.substring(e.lastIndexOf(' ') + 1);
@@ -564,11 +569,9 @@ final class Gate {
             if (e.startsWith("accessibility service ")) a11y.add(cn.flattenToString());
             if (e.startsWith("device admin ")) admins.add(cn.flattenToString());
         }
-        prefs(c).edit()
-                .putString(K_EXPECTED, String.join("\n", exp))
+        return to.putString(K_EXPECTED, String.join("\n", exp))
                 .putString(K_KEEP_A11Y, String.join("\n", a11y))   // the watchdog keeps these on
-                .putString(K_KEEP_ADMINS, String.join("\n", admins)) // the tripwire watches these
-                .commit();
+                .putString(K_KEEP_ADMINS, String.join("\n", admins)); // the tripwire watches these
     }
 
     /** Expected runtime permissions are granted by policy (and then can't be revoked). */
@@ -611,6 +614,44 @@ final class Gate {
     static synchronized void setOptOn(Context c, String opt, boolean on) {
         prefs(c).edit().putBoolean(K_OPT + opt, on).commit();
         enforce(c);
+    }
+
+    // ---- settings files (2.15) ----------------------------------------------------------------
+
+    /** The key that seals saved files. Made for the first one; it never leaves the phone. */
+    static synchronized byte[] fileKey(Context c, boolean make) {
+        String k = prefs(c).getString(K_FILE_KEY, null);
+        if (k != null) return Base64.decode(k, Base64.NO_WRAP);
+        if (!make) return null;
+        byte[] key = new byte[32];
+        new java.security.SecureRandom().nextBytes(key);
+        prefs(c).edit().putString(K_FILE_KEY, Base64.encodeToString(key, Base64.NO_WRAP)).commit();
+        return key;
+    }
+
+    /**
+     * Puts imported settings in place of the current ones (the caller has checked the password). All
+     * in one write, so a restart halfway leaves the old settings or the new ones, never a mix; what
+     * they call for is then enforced, or at the next start. {@code video}: from VideoRule.forImport, null
+     * when the plan stays as it is.
+     */
+    static synchronized void applyImport(Context c, SettingsFile s, String[] video) {
+        // First: if it's cut short here, these apps are still on the list and get locked again.
+        for (String p : protectedPackages(c)) if (!s.protectedApps.contains(p)) unprotect(c, p);
+        SharedPreferences.Editor e = prefs(c).edit();
+        putExpected(e, s.expected)
+                .putString(K_PROTECTED, String.join("\n", s.protectedApps))
+                .putString(K_PACKAGES, String.join("\n", s.paused))
+                .putString(Limits.K_LIMITS, Limits.formatLimits(s.limits))
+                .putString(Sites.K_SITES, String.join("\n", s.sites))
+                .putString(Media.K_APPS, String.join("\n", s.media))
+                .putString(Pickers.K_APPS, String.join("\n", s.pickers))
+                .putBoolean(Pickers.K_FILES, s.files);
+        for (java.util.Map.Entry<String, Boolean> o : s.options.entrySet()) e.putBoolean(K_OPT + o.getKey(), o.getValue());
+        for (java.util.Map.Entry<String, Boolean> r : s.rules.entrySet()) e.putBoolean(K_RULE + r.getKey(), r.getValue());
+        Limits.warnAgain(c, e, s.limits);
+        if (video != null) e.putString(VideoRule.K_PLAN, video[0]).putString(VideoRule.K_CLOCK, video[1]);
+        e.commit();
     }
 
     // ---- unlock windows ----------------------------------------------------------------------

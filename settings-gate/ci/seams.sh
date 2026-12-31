@@ -231,9 +231,6 @@ fi
 # ---- S4. addresses with capitals, and links to one page
 if want S4; then
 say "S4: blocked pages with capitals and with a query"
-add_site() { open_sites user
-  tap_node id "$PKG:id/sitesNew" > /dev/null; sh_ "input text '$1'" > /dev/null; sleep 0.5; hide_ime
-  tap_node id "$PKG:id/sitesAdd" > /dev/null; sleep 1.5; tap_node any '(block|only this page)' --clickable > /dev/null; sleep 2; home; }
 if ! installed "$CHROME"; then result seams-page-capitals INFO "no Chrome on this image"
 else
   chrome_ready

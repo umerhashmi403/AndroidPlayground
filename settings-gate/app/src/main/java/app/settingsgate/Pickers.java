@@ -100,6 +100,13 @@ final class Pickers {
         return kept;
     }
 
+    /** The list or the option was changed by an import: look again which pickers there are. */
+    static void changed() {
+        synchronized (Gate.class) {
+            resolvedAt = 0;
+        }
+    }
+
     /** The packages that answer a request for a photo, plus the Files picker with the option on. */
     static Set<String> pickerPackages(Context c) {
         long t = SystemClock.elapsedRealtime();

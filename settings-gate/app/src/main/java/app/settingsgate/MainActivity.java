@@ -110,6 +110,8 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, VideoActivity.class)));
         findViewById(R.id.blockerStatus).setOnClickListener(v ->
                 startActivity(new Intent(this, StatusActivity.class)));
+        findViewById(R.id.settingsFile).setOnClickListener(v ->
+                startActivity(new Intent(this, SettingsFileActivity.class)));
         releaseLockdown.setOnClickListener(v -> checkPassword(Action.RELEASE));
         lockNow.setOnClickListener(v -> confirmLockNow());
         openSettings.setOnClickListener(v -> {

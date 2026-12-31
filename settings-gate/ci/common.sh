@@ -23,6 +23,9 @@ open_page() {
 }
 open_limits() { open_page "$1" limits adminLimits LimitsActivity; } # admin|user
 open_sites() { open_page "$1" sites adminSites SitesActivity; }
+add_site() { open_sites user
+  tap_node id "$PKG:id/sitesNew" > /dev/null; sh_ "input text '$1'" > /dev/null; sleep 0.5; hide_ime
+  tap_node id "$PKG:id/sitesAdd" > /dev/null; sleep 1.5; tap_node any '(block|only this page)' --clickable > /dev/null; sleep 2; home; }
 open_media() { open_page "$1" media adminMedia MediaActivity; }
 open_video() { open_page "$1" video adminVideo VideoActivity; }
 limit_note() { # pkg -> title of Settings Gate's daily-limit notification for it (empty if none)

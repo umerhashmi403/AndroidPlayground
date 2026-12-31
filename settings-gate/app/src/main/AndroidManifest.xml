@@ -123,6 +123,14 @@
             android:label="Video blocking"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Settings to a file and back: anyone can save or look; importing asks for the password. -->
+        <activity
+            android:name=".SettingsFileActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale"
+            android:exported="false"
+            android:label="Save or import settings"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".SetupActivity"
             android:exported="false"

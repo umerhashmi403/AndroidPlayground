@@ -169,6 +169,13 @@
                 android:text="Blocker status" />
 
             <Button
+                android:id="@+id/settingsFile"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Save or import settings" />
+
+            <Button
                 android:id="@+id/admin"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"

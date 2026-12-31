@@ -352,9 +352,12 @@ final class Diagnostics {
     /** Writes the report to Downloads and returns its address (null if it couldn't). */
     static Uri save(Context c) {
         keepLogcat(c);
-        String text = report(c);
-        String name = "SettingsGate-diagnostics-"
-                + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt";
+        return toDownloads(c, "SettingsGate-diagnostics-"
+                + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt", report(c));
+    }
+
+    /** Writes a text file to Downloads and returns its address (null if it couldn't). */
+    static Uri toDownloads(Context c, String name, String text) {
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
@@ -367,10 +370,10 @@ final class Diagnostics {
                 if (o == null) return null;
                 o.write(text.getBytes(StandardCharsets.UTF_8));
             }
-            Log.i(Gate.TAG, "diagnostics saved: Download/" + name + " (" + text.length() + " chars)");
+            Log.i(Gate.TAG, "saved: Download/" + name + " (" + text.length() + " chars)");
             return uri;
         } catch (IOException | RuntimeException e) {
-            Log.w(Gate.TAG, "can't save diagnostics", e);
+            Log.w(Gate.TAG, "can't save Download/" + name, e);
             return null;
         }
     }

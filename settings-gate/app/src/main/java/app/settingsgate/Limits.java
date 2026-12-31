@@ -123,6 +123,12 @@ final class Limits {
         return refused;
     }
 
+    /** Part of an import: apps whose limit it raises or removes get their 5-minute warning again. */
+    static void warnAgain(Context c, android.content.SharedPreferences.Editor e, Map<String, Integer> after) {
+        Set<String> warned = Gate.getSet(c, K_WARNED);
+        if (warned.removeAll(loosened(limits(c), after))) e.putString(K_WARNED, String.join("\n", warned));
+    }
+
     /** Apps that can't have a limit: Settings Gate, protected apps, the paused list, home and phone. */
     static Set<String> notLimitable(Context c) {
         Set<String> out = new LinkedHashSet<>();

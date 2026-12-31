@@ -27,8 +27,8 @@ import java.util.Set;
  * {@link VideoWatch} does the noticing; {@link GuardService} closes the apps named here.
  */
 final class VideoRule {
-    private static final String K_PLAN = "video_plan";
-    private static final String K_CLOCK = "video_clock";
+    static final String K_PLAN = "video_plan";
+    static final String K_CLOCK = "video_clock";
     private static final String K_CLOSED = "video_closed";       // "package until" lines
     private static final String K_STATE = "video_state";         // last state written to the log
     static final String K_SUSPENDED = "video_suspended";         // paused for a moment to end a floating video
@@ -130,6 +130,29 @@ final class VideoRule {
         }
         tick(c);
         return refused;
+    }
+
+    /**
+     * An imported plan (its times on the timer's clock) as it's stored: the plan, and the clock it runs on
+     * (null for one without times, which is only what the next plan starts out with). The import
+     * writes both together with everything else, then calls {@link #reload}.
+     */
+    static synchronized String[] forImport(Context c, VideoPlan p) {
+        now(c);
+        return new String[] {p.store(), p.end > p.start ? clock.store() : null};
+    }
+
+    /** What's stored was replaced by an import. */
+    static void reload(Context c) {
+        synchronized (VideoRule.class) {
+            plan = null;
+            clock = savedClock = null;
+            closed.clear();
+            VideoPlan p = plan(c);
+            BlockerLog.add(c, p.end > p.start ? "Video blocking set by the import: " + describe(c, p)
+                    : "Video blocking: the import set what the next plan starts out with");
+        }
+        tick(c);
     }
 
     /** Ends it at once (password holder only; the caller has checked). */

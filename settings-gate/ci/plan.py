@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 APIS = {"35", "36", "37.0"}
-SCENARIOS = {"main", "extended", "video", "messages", "seams", "upgrade", "adb-lock"}
+SCENARIOS = {"main", "extended", "video", "messages", "seams", "files", "upgrade", "adb-lock"}
 
 
 def check(matrix):
