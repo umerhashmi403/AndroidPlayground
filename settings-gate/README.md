@@ -575,7 +575,7 @@ against 2.14.0, where it failed on Android 15, 16 and 17, and then against 2.14.
 | A video with a small second window of the same app over it | not closed within 40 s | closed after 9–10 s |
 | A closed app showing a chat bubble from the background | Back was pressed in the app in front | the app in front stays open |
 | A closed app's call screen | closed | stays open; closed again after hanging up |
-| A frozen app in front while a blocker's service is switched off | back on after 17–19 s | back on after 0.05–0.2 s |
+| A frozen app in front while a blocker's service is switched off | back on after 17–19 s | back on after 0.05–0.7 s |
 | `www.example.com/Some/Page` blocked | opened | blocked |
 | `www.example.com/watch?v=AbC` blocked as one page | every `/watch` page was blocked | only that one is |
 | Settings Gate killed while releasing a lockdown | 90 s later apps still paused and calls still blocked | finished as soon as it's back |

@@ -68,7 +68,7 @@ open_admin() {
   for _ in 1 2 3; do
     enter_password "$PW" admin
     for _ in $(seq 1 12); do focus | grep -q AdminActivity && return 0; sleep 0.5; done
-    say "Admin options didn't open ($(focus)); trying again"
+    say "Admin options didn't open ($(focus)); trying again"; calm
   done
   return 1
 }

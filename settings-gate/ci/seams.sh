@@ -59,7 +59,7 @@ for try in 1 2 3; do
   wait_restart "$UPR"
   [ "$REBOOTED" = 1 ] || { LOST="the session never ended (try $try, opened: $F0, flickers: $(sh_ cat /data/local/tmp/flickers))"; sh_ pkill -f flicker.sh > /dev/null; sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 3; wait_restart "$UPR"; }
   wait_boot; as_root
-  sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 4
+  sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 4; calm
   if expects "display over other apps $BLOCKER"; then KEPT=$((KEPT + 1)); else LOST="gone from the expected list after try $try"; fi
   in_lockdown && release_lockdown
   [ -n "$LOST" ] && break
@@ -101,7 +101,7 @@ if no_lockdown_yet seams-restore-list; then
   L2="$(node_attr any '(switch on: .*)' | grep -o "text='[^']*'")"; shot restore-list
   if echo "$L1" | grep -qi "display over" && echo "$L2" | grep -qi "usage access"; then result seams-restore-list PASS "$L1, then $L2"
   else result seams-restore-list FAIL "display over other apps came back as usage access went off, but the list says $L2 (before: $L1)"; fi
-  UPR="$(uptime_s)"; ENGAGED=""; sh_ appops set "$BLOCKER" GET_USAGE_STATS allow > /dev/null; wait_restart "$UPR"; wait_boot; as_root
+  UPR="$(uptime_s)"; ENGAGED=""; sh_ appops set "$BLOCKER" GET_USAGE_STATS allow > /dev/null; wait_restart "$UPR"; wait_boot; as_root; calm
 fi
 fi
 

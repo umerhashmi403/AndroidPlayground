@@ -144,8 +144,20 @@ unlock_apps_wait() {
   return 1
 }
 installed() { sh_ pm path "$1" | grep -q package:; }
-# "... isn't responding": counted by the health check at the end; here it's only in the way.
-wait_anr() { sh_ dumpsys window | grep 'mCurrentFocus=' | grep -q 'Not Responding' && { say "closing \"isn't responding\""; tap_node id android:id/aerr_wait > /dev/null; sleep 2; }; return 0; }
+# "... isn't responding" (of any app) covers the screen and swallows taps. Settings Gate's own hangs are
+# counted by the health check at the end.
+anr_up() { sh_ dumpsys window | grep 'mCurrentFocus=' | grep -q 'Not Responding'; }
+wait_anr() { anr_up && { say "closing \"isn't responding\": $(sh_ dumpsys window | grep -m1 -oE 'Not Responding: [^} ]+')"; tap_node id android:id/aerr_wait > /dev/null; sleep 2; }; return 0; }
+# A phone that has just started is busy for a while; Android 17's launcher and System UI often hang then.
+calm() { # until the load is below 4 and nothing says it isn't responding, two minutes at most
+  local l=""
+  for _ in $(seq 1 24); do
+    wait_anr; l="$(sh_ cut -d. -f1 /proc/loadavg)"
+    [ "${l:-9}" -lt 4 ] && ! anr_up && break
+    sleep 5
+  done
+  say "load ${l:-?}"
+}
 open_app() { sh_ input keyevent KEYCODE_WAKEUP > /dev/null; wait_anr; sh_ am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 1.5; }
 enter_password() { # the button may sit below the fold (2.12 added one above Admin options)
   open_app; type_secret password "$1" || return 1; hide_ime; tap_node id "$PKG:id/$2" || tap_scroll id "$PKG:id/$2"; }
@@ -389,10 +401,8 @@ sh_ am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 home; sh_ am force-stop "$SETTINGS" > /dev/null
 # Just after its first start the emulator is still busy setting itself up. 24 of the 35 suites that
 # went badly wrong up to 2.14.0 began with a failed setup step, so wait until it's calmer (two minutes
-# at most).
-# Repeats from 5 up go straight on, to look for trouble on a phone that's still busy.
-for _ in $(seq 1 24); do case "$OUT" in *-[5-9]) say "not waiting for the emulator to calm down"; LOAD=; break ;; esac; LOAD="$(sh_ cut -d. -f1 /proc/loadavg)"; [ "${LOAD:-9}" -lt 4 ] && break; sleep 5; done
-say "load ${LOAD:-?} before the setup"
+# at most). Repeats from 5 up go straight on, to look for trouble on a phone that's still busy.
+case "$OUT" in *-[5-9]) say "not waiting for the emulator to calm down" ;; *) calm ;; esac
 
 # ---- setup -----------------------------------------------------------------------------------
 for attempt in $(seq 1 36); do
