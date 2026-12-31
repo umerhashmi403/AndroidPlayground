@@ -16,7 +16,7 @@ final class AppRules {
         /** Below 10000, an app is part of Android itself. */
         final int appId;
         final boolean icon;
-        /** Offers to open web pages, videos, music or pictures. */
+        /** Offers to open web pages, videos, music or pictures, or to take them. */
         final boolean opensMedia;
 
         Info(String pkg, boolean system, int appId, boolean icon, boolean opensMedia) {

@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.UserManager;
 import android.provider.AlarmClock;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
 
@@ -175,6 +176,7 @@ final class Apps {
         for (String type : new String[] {"video/mp4", "audio/mpeg", "image/jpeg"}) {
             media.addAll(answering(pm, new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://media/1"), type)));
         }
+        media.addAll(answering(pm, new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)));
         List<AppRules.Info> out = new ArrayList<>();
         for (ApplicationInfo i : pm.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES)) {
             if ((i.flags & ApplicationInfo.FLAG_INSTALLED) == 0) continue;

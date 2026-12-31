@@ -98,8 +98,9 @@ have() { sh_ pm list packages "$1" | grep -qx "package:$1"; }
 gone() { ! have "$1"; }
 wait_have() { for _ in $(seq 1 "$2"); do have "$1" && return 0; sleep 1; done; return 1; }
 wait_gone() { for _ in $(seq 1 "$2"); do gone "$1" && return 0; sleep 1; done; return 1; }
-install() { INSTALLED="$(timeout 90 adb install -r "$1" 2>&1 | tr -d '\r' | tail -1)"; echo "$INSTALLED" | grep -q '^Success'; }
-refused() { ! install "$1"; }
+install() { INSTALLED="$(timeout 90 adb install -r "$1" 2>&1 | tr '\r\n' '  ')"; echo "$INSTALLED" | grep -q 'Success'; }
+icons() { sh_ cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep -oE '[a-zA-Z0-9_.]+/' | tr -d / | sort -u; }
+refused() { ! install "$1" && echo "$INSTALLED" | grep -q USER_RESTRICTED; }
 nothing_opens() { sh_ am start "$@" | grep -qiE 'unable to resolve|does not exist'; }
 
 # ---- the pretend watch ----
@@ -128,7 +129,7 @@ adb logcat -G 16M > /dev/null 2>&1
 ALWAYS='{"id":"r1","name":"Test always","type":3,"days":127,"start":0,"end":0,"on":true}'
 
 # ------------------------------------------------------------------------------------------ setup
-mark; pkgs > "$OUT/apps-before.txt"
+mark; pkgs > "$OUT/apps-before.txt"; icons > "$OUT/icons-before.txt"
 bash "$HERE/../setup/setup.sh" "$APK" > "$OUT/setup.txt" 2>&1
 cat "$OUT/setup.txt"
 check setup-script "the real setup script finished" grep -q '^Done' "$OUT/setup.txt"
@@ -141,10 +142,11 @@ sleep 2; shot home
 check apps-blocked "the service says so" wait_log 'Blocked [0-9]+ apps' 90
 sleep 3; pkgs > "$OUT/apps-after.txt"
 result blocked-list INFO "$(comm -23 "$OUT/apps-before.txt" "$OUT/apps-after.txt" | tr '\n' ' ')"
-result icons-left INFO "$(sh_ cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep -oE '[a-zA-Z0-9_.]+/' | sort -u | tr -d '/' | tr '\n' ' ')"
+result icons-left INFO "$(icons | tr '\n' ' ')"
 for a in com.android.chrome com.google.android.youtube com.google.android.apps.youtube.music com.google.android.apps.photos \
     com.android.camera2 com.google.android.googlequicksearchbox com.google.android.apps.maps com.google.android.documentsui com.android.vending; do
-  grep -qx "$a" "$OUT/apps-before.txt" && check "blocked $a" "gone from the phone" gone "$a"
+  # The Android 11 emulator has no camera, so its camera app is switched off.
+  grep -qx "$a" "$OUT/icons-before.txt" && check "blocked $a" "gone from the phone" gone "$a"
 done
 IME="$(sh_ settings get secure default_input_method | cut -d/ -f1)"
 HOMEAPP="$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1 | cut -d/ -f1)"
@@ -268,6 +270,7 @@ say "restarting mid-lock ($((SECONDS - LOCKED_AT)) s in)"
 applog > "$OUT/app-log-before-restart.txt"; adb logcat -d -v threadtime > "$OUT/logcat-before-restart.txt"
 adb reboot; sleep 5; wait_boot; mark; [ "$BT" = yes ] && wmark
 check locked-after-restart "lock task mode: $(locktask), $((SECONDS - LOCKED_AT)) s after locking" wait_locked 40
+check blocked-after-restart "apps are still blocked after a restart" gone com.google.android.youtube
 shot after-restart
 if [ "$BT" = yes ]; then
   check beeps-after-restart "the watch beeps again after a restart" wait_beeps 10 120
