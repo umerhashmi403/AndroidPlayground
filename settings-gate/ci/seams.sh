@@ -14,14 +14,20 @@ mark() { sh_ date +%s; }
 as_root
 SELF_ITEM="unrestricted battery $PKG"
 
+# ONLY="S2 S3" runs just those (the "only" key of a run started by hand); empty runs them all.
+want() { [ -z "${ONLY:-}" ] || echo " $ONLY " | grep -q " $1 "; }
+
 # ---- S1. the setup guide's order: exempt Settings Gate, set the password, then protect the blockers
+if want S1; then
 say "S1: Settings Gate's own battery check survives saving the protected apps"
 sleep 32   # it's looked at every 30 s
 if expects "$SELF_ITEM"; then result seams-own-battery-kept PASS "still expected after saving the protected apps"
 else result seams-own-battery-kept FAIL "Settings Gate is exempt, but losing that is no longer watched for"; fi
 expect_lockdown seams-own-battery-lost "dumpsys deviceidle whitelist -$PKG" "dumpsys deviceidle whitelist +$PKG"
+fi
 
 # ---- S2. something switched off again in the moment a restore session finishes
+if want S2; then
 say "S2: an item that flickers while the restore session ends stays expected"
 KEPT=0; LOST=""
 for try in 1 2 3; do
@@ -30,10 +36,11 @@ for try in 1 2 3; do
   wait_lockdown 25 || { LOST="no lockdown to restore from"; break; }
   open_app; tap_scroll id "$PKG:id/restore" > /dev/null; sleep 3
   UPR="$(uptime_s)"; ENGAGED=""
-  timeout 60 adb shell "while true; do appops set $BLOCKER SYSTEM_ALERT_WINDOW allow; sleep 0.15; appops set $BLOCKER SYSTEM_ALERT_WINDOW deny; sleep 0.15; done" > /dev/null 2>&1 &
-  FL=$!
-  wait_restart "$UPR"; kill "$FL" 2> /dev/null; wait "$FL" 2> /dev/null
-  [ "$REBOOTED" = 1 ] || { LOST="the session never ended (try $try)"; sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 3; wait_restart "$UPR"; }
+  F0="$(focus)"
+  # Runs on the phone, so it goes on right up to the restart. Its count shows that it ran.
+  sh_ "echo 'n=0; while [ \$n -lt 400 ]; do cmd appops set $BLOCKER SYSTEM_ALERT_WINDOW allow; sleep 0.12; cmd appops set $BLOCKER SYSTEM_ALERT_WINDOW deny; sleep 0.12; n=\$((n+1)); echo \$n > /data/local/tmp/flickers; done' > /data/local/tmp/flicker.sh; rm -f /data/local/tmp/flickers; nohup sh /data/local/tmp/flicker.sh > /dev/null 2>&1 &" > /dev/null
+  wait_restart "$UPR"
+  [ "$REBOOTED" = 1 ] || { LOST="the session never ended (try $try, opened: $F0, flickers: $(sh_ cat /data/local/tmp/flickers))"; sh_ pkill -f flicker.sh > /dev/null; sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 3; wait_restart "$UPR"; }
   wait_boot; as_root
   sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 4
   if expects "display over other apps $BLOCKER"; then KEPT=$((KEPT + 1)); else LOST="gone from the expected list after try $try"; fi
@@ -47,8 +54,10 @@ if ! expects "display over other apps $BLOCKER"; then   # put it back for the ch
   enter_password "$PW" admin; for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
   find_scroll_any text '(display over other apps.*)' > /dev/null; find_scroll "$PKG:id/saveExpected" > /dev/null; sleep 1.5; home
 fi
+fi
 
 # ---- S11. in the restore session, one item is fixed while another goes off
+if want S11; then
 say "S11: the restore list follows what's off now"
 if no_lockdown_yet seams-restore-list; then
   sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW deny > /dev/null; wait_lockdown 25
@@ -60,58 +69,37 @@ if no_lockdown_yet seams-restore-list; then
   else result seams-restore-list FAIL "display over other apps came back as usage access went off, but the list says $L2 (before: $L1)"; fi
   UPR="$(uptime_s)"; ENGAGED=""; sh_ appops set "$BLOCKER" GET_USAGE_STATS allow > /dev/null; wait_restart "$UPR"; wait_boot; as_root
 fi
-
-# ---- S10. Settings Gate dies partway through releasing a lockdown
-say "S10: a release that was cut short is finished"
-if no_lockdown_yet seams-release-interrupted; then
-  sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW deny > /dev/null
-  wait_lockdown 25; LK=no; eff_has no_outgoing_calls && LK=yes
-  sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 3
-  # The state on disk just after the lockdown's record is removed and before its pauses are lifted.
-  G="/data/user_de/0/$PKG/shared_prefs/gate.xml"
-  SGP="$(sh_ pidof "$PKG")"; sh_ kill -STOP "$SGP" > /dev/null   # so it can't write its own copy meanwhile
-  pref lockdown > /dev/null
-  python3 - "$OUT/state.xml" "$OUT/state-cut.xml" <<'PY'
-import re, sys
-s = open(sys.argv[1], encoding="utf-8").read()
-open(sys.argv[2], "w", encoding="utf-8").write(re.sub(r'\s*<string name="lockdown">.*?</string>', "", s, flags=re.S))
-PY
-  adb push "$OUT/state-cut.xml" /data/local/tmp/g.xml > /dev/null 2>&1
-  sh_ "cat /data/local/tmp/g.xml > $G; rm -f $G.bak; kill -9 $SGP" > /dev/null
-  sleep 2; REC="$(pref lockdown | head -1)"
-  OK=""; T0=$(date +%s)
-  for _ in $(seq 1 45); do
-    [ "$(suspended_state "$LD_APP")" != true ] && ! eff_has no_outgoing_calls && { OK=$(( $(date +%s) - T0 )); break; }
-    sleep 2
-  done
-  if [ "$LK" != yes ] || [ -n "$REC" ]; then result seams-release-interrupted INFO "couldn't stage it (calls blocked before: $LK, record left: ${REC:-none})"
-  elif [ -n "$OK" ]; then result seams-release-interrupted PASS "apps unpaused and calls allowed again ~${OK} s after it came back"
-  else result seams-release-interrupted FAIL "90 s later $LD_APP suspended=$(suspended_state "$LD_APP"), calls blocked=$(eff_has no_outgoing_calls && echo yes || echo no), and no lockdown showing"; fi
-  if [ -z "$OK" ]; then expect_lockdown seams-recover "appops set $BLOCKER SYSTEM_ALERT_WINDOW deny" "appops set $BLOCKER SYSTEM_ALERT_WINDOW allow"; fi
 fi
 
 # ---- S3. a blocker's service that crashed: switched on in Settings, but Android no longer runs it
+if want S3; then
 say "S3: one reconnect brings a crashed service back"
 bound() { sh_ dumpsys accessibility | tr -d '\n' | grep -oE 'Bound services:\{.*Enabled services' | grep -q "SG test blocker"; }
 if tick_running; then
   home; sleep 3
   if ! bound; then result seams-reconnect INFO "the blocker's service wasn't running to begin with"
   else
-    M="$(mark)"; sh_ "kill -9 \$(pidof $BLOCKER)" > /dev/null; sleep 4
-    if bound; then result seams-reconnect INFO "Android restarted the crashed service itself on this image"
-    else
-      BACK=""; for _ in $(seq 1 60); do bound && { BACK=yes; break; }; sleep 1; done
-      LOGR="$(since_mark "$M" | grep -oE 'not running, reconnecting it|re-enabled accessibility services|reconnected [^ ]+' | tr '\n' ';')"
-      N="$(echo "$LOGR" | grep -o 'reconnected ' | wc -l)"
-      if [ -n "$BACK" ] && [ "$N" = 1 ] && ! echo "$LOGR" | grep -q 're-enabled'; then result seams-reconnect PASS "running again after one reconnect, which nothing undid ($LOGR)"
-      else result seams-reconnect FAIL "running again=${BACK:-no}, reconnects: $N ($LOGR)"; fi
-    fi
+    # Android restarts a crashed service itself, a little later each time: 1, 4, 16, 64 s. After four
+    # crashes in a row it's switched on but not running for a minute, which is what Running is for.
+    M="$(mark)"
+    for _ in 1 2 3 4; do
+      for _ in $(seq 1 60); do BP="$(sh_ pidof "$BLOCKER")"; [ -n "$BP" ] && bound && break; sleep 0.4; done
+      sh_ kill -9 "$BP" > /dev/null; sleep 0.5
+    done
+    T0=$(date +%s); BACK=""; for _ in $(seq 1 55); do bound && { BACK=$(( $(date +%s) - T0 )); break; }; sleep 1; done
+    LOGR="$(since_mark "$M" | grep -oE 'not running, reconnecting it|re-enabled accessibility services|reconnected [^ ]+' | tr '\n' ';')"
+    if ! echo "$LOGR" | grep -q 'reconnecting it'; then result seams-reconnect INFO "it was back before a reconnect was due (after ${BACK:-?} s; $LOGR)"
+    elif echo "$LOGR" | grep -q 're-enabled'; then result seams-reconnect FAIL "the watchdog switched the service back on in the middle of its own reconnect (running again after ${BACK:-more than 55} s; $LOGR)"
+    elif [ -n "$BACK" ]; then result seams-reconnect PASS "running again ~${BACK} s after its fourth crash in a row, by a reconnect nothing undid ($LOGR)"
+    else result seams-reconnect FAIL "still not running 55 s after the crash ($LOGR)"; fi
   fi
   wait_lockdown 5 && release_lockdown
 else result seams-reconnect FAIL "couldn't tick Running ($(focus))"; fi
 home
+fi
 
 # ---- S13. raising a limit after its warning
+if want S13; then
 say "S13: a raised limit warns again"
 V="$(set_limits user "$LIMA=6")"
 if [ "$(lim_of "$V" "$LIMA")" != 6 ]; then result seams-second-warning FAIL "couldn't set the limit: $V"
@@ -128,8 +116,10 @@ else
   else result seams-second-warning FAIL "the app stayed marked as already warned after its limit was raised (first warning ~${W1} s; $(lim_of "$V" "$LIMA") min)"; fi
 fi
 set_limits admin "$LIMA=" > /dev/null
+fi
 
 # ---- S7. turning the phone sideways on the password versions of the screens
+if want S7; then
 say "S7: rotation keeps the password screens open"
 rotate() { sh_ settings put system accelerometer_rotation 0 > /dev/null; sh_ settings put system user_rotation "$1" > /dev/null; sleep 3; }
 CLOSED=""; OPENED=""
@@ -140,8 +130,10 @@ for pair in adminLimits:LimitsActivity adminSites:SitesActivity adminMedia:Media
   OPENED="$OPENED ${pair#*:}"; rotate 1; focus | grep -q "${pair#*:}" || CLOSED="$CLOSED ${pair#*:}"; rotate 0; home
 done
 if [ -z "$CLOSED" ]; then result seams-rotation PASS "stayed open sideways:$OPENED"; else result seams-rotation FAIL "closed by turning the phone:$CLOSED"; fi
+fi
 
 # ---- S6, S8, S9, calls: video blocking next to other windows, frozen apps and calls
+if want S6; then
 say "S6: a video with a second window of the same app over it"
 plan_user() { # allowed-s closed-min
   open_app; tap_scroll id "$PKG:id/video" > /dev/null; sleep 2
@@ -200,12 +192,14 @@ for _ in 1 2 3; do
 done
 if [ "$WORST" -gt 0 ] && [ "$WORST" -le 2000 ]; then result seams-frozen-app PASS "a blocker's service was switched back on at once behind a frozen app:$TIMES"
 else result seams-frozen-app FAIL "switching a blocker's service back on waited for the frozen app:$TIMES"; fi
+fi
 
 # ---- S4. addresses with capitals, and links to one page
+if want S4; then
 say "S4: blocked pages with capitals and with a query"
 add_site() { open_app; tap_scroll id "$PKG:id/sites" > /dev/null; for _ in $(seq 1 20); do focus | grep -q SitesActivity && break; sleep 0.5; done
   tap_node id "$PKG:id/sitesNew" > /dev/null; sh_ "input text '$1'" > /dev/null; sleep 0.5; hide_ime
-  tap_node id "$PKG:id/sitesAdd" > /dev/null; sleep 1.5; tap_node any '(block)' --clickable > /dev/null; sleep 2; home; }
+  tap_node id "$PKG:id/sitesAdd" > /dev/null; sleep 1.5; tap_node any '(block|only this page)' --clickable > /dev/null; sleep 2; home; }
 if ! installed "$CHROME"; then result seams-page-capitals INFO "no Chrome on this image"
 else
   chrome_ready
@@ -218,14 +212,61 @@ else
   if [ "$C2" = blocked ] && [ "$C3" = open ]; then result seams-one-page PASS "watch?v=AbC is blocked and watch?v=Other isn't"
   else result seams-one-page FAIL "watch?v=AbC: $C2; watch?v=Other: $C3 (saved: $LIST)"; fi
 fi
+fi
+
+# ---- S10. Settings Gate dies partway through releasing a lockdown
+if want S10; then
+say "S10: a release that was cut short is finished"
+if no_lockdown_yet seams-release-interrupted; then
+  sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW deny > /dev/null
+  wait_lockdown 25; LK=no; eff_has no_outgoing_calls && LK=yes
+  sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 3
+  # The state on disk just after the lockdown's record is removed and before its pauses are lifted.
+  G="/data/user_de/0/$PKG/shared_prefs/gate.xml"
+  SGP="$(sh_ pidof "$PKG")"; sh_ kill -STOP "$SGP" > /dev/null   # so it can't write its own copy meanwhile
+  pref lockdown > /dev/null
+  python3 - "$OUT/state.xml" "$OUT/state-cut.xml" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+open(sys.argv[2], "w", encoding="utf-8").write(re.sub(r'\s*<string name="lockdown">.*?</string>', "", s, flags=re.S))
+PY
+  adb push "$OUT/state-cut.xml" /data/local/tmp/g.xml > /dev/null 2>&1
+  sh_ "cat /data/local/tmp/g.xml > $G; rm -f $G.bak; kill -9 $SGP" > /dev/null
+  sleep 2; REC="$(pref lockdown | head -1)"
+  OK=""; T0=$(date +%s)
+  for _ in $(seq 1 45); do
+    [ "$(suspended_state "$LD_APP")" != true ] && ! eff_has no_outgoing_calls && { OK=$(( $(date +%s) - T0 )); break; }
+    sleep 2
+  done
+  if [ "$LK" != yes ] || [ -n "$REC" ]; then result seams-release-interrupted INFO "couldn't stage it (calls blocked before: $LK, record left: ${REC:-none})"
+  elif [ -n "$OK" ]; then result seams-release-interrupted PASS "apps unpaused and calls allowed again ~${OK} s after it came back"
+  else result seams-release-interrupted FAIL "90 s later $LD_APP suspended=$(suspended_state "$LD_APP"), calls blocked=$(eff_has no_outgoing_calls && echo yes || echo no), and no lockdown showing"; fi
+  if [ -z "$OK" ]; then   # an ordinary lockdown and release clears it up for the check below
+    sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW deny > /dev/null; sleep 15; sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW allow > /dev/null; sleep 4; release_lockdown
+  fi
+fi
+fi
 
 # ---- S5. removing device owner leaves nothing behind
+if want S5; then
 say "S5: nothing is left behind when device owner is removed"
+big_lookup() { # -> "<bytes>" or "failed: ..."
+  sh_ logcat -c > /dev/null 2>&1; vid "$LIMB" --es mode dns; local l
+  for _ in $(seq 1 25); do l="$(timeout 20 adb logcat -d -s SGTest:I 2> /dev/null | grep -oE 'dns (answer: [0-9]+ bytes|failed: .*)' | tail -1)"; [ -n "$l" ] && break; sleep 1; done
+  home; case "$l" in *answer*) echo "$l" | grep -oE '[0-9]+' | head -1 ;; *) echo "${l:-no reply within 25 s}" ;; esac
+}
+D0="$(big_lookup)"
 add_site example.org
 BRO=""; for _ in $(seq 1 15); do [ "$(suspended_state app.sgtest.browser)" = true ] && { BRO=yes; break; }; sleep 2; done
 sh_ pm install /data/local/tmp/sideload.apk > /dev/null
 HID=""; for _ in $(seq 1 15); do sh_ dumpsys package "$SIDELOAD" | grep -q "hidden=true" && { HID=yes; break; }; sleep 1; done
 VPN="$(sh_ settings get secure always_on_vpn_app)"
+# With the site filter on, an answer too big for one packet has to get through too.
+sleep 3; D1="$(big_lookup)"
+if ! [ "$D0" -gt 512 ] 2> /dev/null; then result seams-big-dns-answer INFO "no big answer to test with here, even without the filter ($D0)"
+elif [ "$VPN" != "$PKG" ]; then result seams-big-dns-answer INFO "the site filter wasn't on"
+elif [ "$D1" -gt 512 ] 2> /dev/null; then result seams-big-dns-answer PASS "$D1 bytes came through the site filter ($D0 without it)"
+else result seams-big-dns-answer FAIL "$D0 bytes without the site filter; with it: $D1"; fi
 enter_password "$PW" admin; for _ in $(seq 1 30); do focus | grep -q AdminActivity && break; sleep 0.5; done
 tap_scroll any '(remove device owner)' --clickable > /dev/null; sleep 1.5; tap_node any '(remove)' --clickable > /dev/null; sleep 5
 tap_node any '(ok)' --clickable > /dev/null; sleep 2
@@ -238,3 +279,4 @@ elif [ -z "$BRO" ] || [ -z "$HID" ] || [ "$VPN" != "$PKG" ]; then result seams-r
 elif [ -n "$LEFT" ]; then result seams-removal FAIL "left behind:$LEFT"
 else result seams-removal PASS "the browser is unpaused, the new app shows, and the VPN is gone"; fi
 home
+fi

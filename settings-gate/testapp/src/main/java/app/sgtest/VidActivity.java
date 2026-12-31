@@ -8,6 +8,7 @@ import android.graphics.SurfaceTexture;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.net.DnsResolver;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -33,7 +34,8 @@ import android.widget.TextView;
  * "pip": float when left), still (a page of text), list (a long page to scroll), pages (a new page
  * every 5 seconds, all at once, like someone tapping through an app), music and stopmusic (a sound
  * playing in the background, like a music app), freeze (a page whose app stops answering 2 s later,
- * for 25 s), call (a call screen, with the phone's sound in call mode) and hangup.
+ * for 25 s), call (a call screen, with the phone's sound in call mode), hangup, and dns (looks up
+ * a site's TXT records, too big an answer for one small packet, and logs how much came back).
  * Extra "popup" on a video adds a second small window of this app over it, as floating controls do.
  */
 public class VidActivity extends Activity {
@@ -69,6 +71,7 @@ public class VidActivity extends Activity {
             SystemClock.sleep(25_000);
             Log.i("SGTest", "answering again");
         }, 2000);
+        if ("dns".equals(mode)) lookUp("google.com");
         if ("pages".equals(mode)) {
             page(0);
             return;
@@ -111,6 +114,23 @@ public class VidActivity extends Activity {
         ScrollView s = new ScrollView(this);
         s.addView(lines);
         setContentView(s);
+    }
+
+    private void lookUp(String name) {
+        final long start = SystemClock.elapsedRealtime();
+        DnsResolver.getInstance().rawQuery(null, name, DnsResolver.CLASS_IN, 16 /* TXT */, DnsResolver.FLAG_NO_CACHE_LOOKUP,
+                getMainExecutor(), null, new DnsResolver.Callback<byte[]>() {
+                    @Override
+                    public void onAnswer(byte[] answer, int rcode) {
+                        Log.i("SGTest", "dns answer: " + answer.length + " bytes, code " + rcode + ", after "
+                                + (SystemClock.elapsedRealtime() - start) + " ms");
+                    }
+
+                    @Override
+                    public void onError(DnsResolver.DnsException e) {
+                        Log.i("SGTest", "dns failed: " + e + " after " + (SystemClock.elapsedRealtime() - start) + " ms");
+                    }
+                });
     }
 
     private void page(int n) {

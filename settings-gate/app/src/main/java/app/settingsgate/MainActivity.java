@@ -359,7 +359,7 @@ public class MainActivity extends Activity {
     private void release() {
         List<String> still = Gate.lockdownStillMissing(this);
         if (still.isEmpty()) {
-            Gate.releaseLockdown(this);
+            Gate.releaseLockdown(this, still);
             toast("Lockdown released.");
             refresh();
             return;
@@ -370,7 +370,7 @@ public class MainActivity extends Activity {
                         + "or release anyway: they will then no longer be expected.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Release anyway", (d, w) -> {
-                    Gate.releaseLockdown(this);
+                    Gate.releaseLockdown(this, still); // only what this question listed
                     toast("Lockdown released.");
                     refresh();
                 })

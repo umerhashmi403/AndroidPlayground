@@ -20,7 +20,6 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Toast;
 
@@ -80,6 +79,8 @@ public class GuardService extends AccessibilityService {
     private long lastToast;
     /** Notices videos while video blocking runs (2.14). */
     private VideoWatch video;
+    /** Whose window is whose, without waiting for any app. */
+    private WindowOwners owners;
     /** A new app while app installs are locked is hidden at once (2.11), not at the next look. */
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override
@@ -110,7 +111,13 @@ public class GuardService extends AccessibilityService {
         getContentResolver().registerContentObserver(
                 Settings.Secure.getUriFor(Settings.Secure.ACCESSIBILITY_ENABLED), false, observer);
         instance = this;
-        if (video == null) video = new VideoWatch(this, handler, this::checkActiveWindow);
+        if (owners == null) owners = new WindowOwners(handler, () -> {
+            checkActiveWindow();
+            handler.removeCallbacks(pickerCheck);
+            handler.post(pickerCheck);
+            if (video != null) video.poke();
+        });
+        if (video == null) video = new VideoWatch(this, handler, owners, this::checkActiveWindow);
         if (!packagesRegistered) {
             IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
             f.addDataScheme("package");
@@ -150,6 +157,7 @@ public class GuardService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (owners != null) owners.note(event);
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
             // Asked for only while video blocking is looking.
             if (video != null && event.getPackageName() != null) video.scrolled(event.getPackageName().toString());
@@ -173,8 +181,14 @@ public class GuardService extends AccessibilityService {
         if (pkg != null && isBlocked(pkg.toString())
                 && type != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
                 && type != AccessibilityEvent.TYPE_ANNOUNCEMENT) {
-            kick(pkg.toString());
-            return;
+            // Only if it's really on screen: Back goes to whatever is in front, and a closed app can
+            // also announce a window from the background, such as a chat bubble (2.14.1).
+            if (onScreen(pkg.toString())) {
+                kick(pkg.toString());
+                return;
+            }
+            // Not listed yet, perhaps: look again as soon as the window list has caught up.
+            for (long d : LISTED_MS) handler.postDelayed(recheck, d);
         }
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             checkActiveWindow();
@@ -207,7 +221,17 @@ public class GuardService extends AccessibilityService {
 
     /** Closed on sight: apps out of time today, or closed for playing a video (Settings is never closed). */
     private boolean isBlocked(String pkg) {
-        return Limits.isBlocked(pkg) || VideoRule.isClosed(pkg);
+        return Limits.isBlocked(pkg) || VideoRule.keepClosed(this, pkg);
+    }
+
+    /** The app a window belongs to, or null while that isn't known. Never waits for the app. */
+    private String ownerOf(AccessibilityWindowInfo w) {
+        return owners == null ? null : owners.of(w);
+    }
+
+    /** True if {@code pkg} has a screen of its own up (not just a bubble over another app). */
+    private boolean onScreen(String pkg) {
+        return appWindowPackages().contains(pkg);
     }
 
     /** Packages with an app window on screen (split screen, pop-up view and PiP included). */
@@ -216,8 +240,8 @@ public class GuardService extends AccessibilityService {
         try {
             for (AccessibilityWindowInfo w : getWindows()) {
                 if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-                AccessibilityNodeInfo r = w.getRoot();
-                if (r != null && r.getPackageName() != null) out.add(r.getPackageName().toString());
+                String p = ownerOf(w);
+                if (p != null) out.add(p);
             }
         } catch (RuntimeException ignored) {
         }
@@ -236,13 +260,10 @@ public class GuardService extends AccessibilityService {
 
     private String activePackage() {
         try {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root == null) return null;
-            CharSequence p = root.getPackageName();
-            return p == null ? null : p.toString();
-        } catch (RuntimeException e) {
-            return null;
+            for (AccessibilityWindowInfo w : getWindows()) if (w.isActive()) return ownerOf(w);
+        } catch (RuntimeException ignored) {
         }
+        return null;
     }
 
     private void checkActiveWindow() {
@@ -266,10 +287,8 @@ public class GuardService extends AccessibilityService {
             for (AccessibilityWindowInfo w : getWindows()) {
                 // App screens only, so an app's own floating overlay can't cause a loop of Backs.
                 if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-                AccessibilityNodeInfo r = w.getRoot();
-                if (r != null && r.getPackageName() != null
-                        && isBlocked(r.getPackageName().toString())) {
-                    final String p = r.getPackageName().toString();
+                final String p = ownerOf(w);
+                if (p != null && isBlocked(p)) {
                     if (w.isInPictureInPictureMode() && !Limits.isBlocked(p)) {
                         // Back and Home don't reach a floating window.
                         final Context app = getApplicationContext();
@@ -307,7 +326,7 @@ public class GuardService extends AccessibilityService {
         lastKick = now;
         performGlobalAction(GLOBAL_ACTION_BACK);
         handler.postDelayed(new Runnable() {
-            int tries = 0;
+            int tries = 0, waits = 0;
 
             @Override
             public void run() {
@@ -315,6 +334,8 @@ public class GuardService extends AccessibilityService {
                 if (p != null && isBlocked(p) && tries++ < 6) {
                     performGlobalAction(GLOBAL_ACTION_BACK);
                     handler.postDelayed(this, 120);
+                } else if (p == null && !blockedWindowShown() && waits++ < 5) {
+                    handler.postDelayed(this, 120); // what Back uncovered isn't known yet
                 } else if (p == null || isBlocked(p) || blockedWindowShown()) {
                     performGlobalAction(GLOBAL_ACTION_HOME);
                 }
@@ -332,6 +353,7 @@ public class GuardService extends AccessibilityService {
     }
 
     private static final long[] RECHECK_MS = {700, 1500, 3000, 6000};
+    private static final long[] LISTED_MS = {100, 300, 800};
     private final Runnable recheck = this::checkActiveWindow;
 
     @Override
@@ -352,6 +374,8 @@ public class GuardService extends AccessibilityService {
         handler.removeCallbacks(pickerCheck);
         if (video != null) video.stop();
         video = null;
+        if (owners != null) owners.stop();
+        owners = null;
         adminChecks.shutdown();
         if (observer != null) getContentResolver().unregisterContentObserver(observer);
         if (packagesRegistered) {

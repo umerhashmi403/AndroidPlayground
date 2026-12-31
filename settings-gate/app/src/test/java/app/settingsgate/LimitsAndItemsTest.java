@@ -83,4 +83,16 @@ public class LimitsAndItemsTest {
         assertFalse(Gate.ACCOUNT_ID.matcher("12345").matches());
         assertFalse(Gate.ACCOUNT_ID.matcher("someone@gmail.com").matches());
     }
+
+    @org.junit.Test
+    public void savingProtectedAppsKeepsSettingsGatesOwnItem() {
+        java.util.List<String> before = java.util.Arrays.asList(
+                "unrestricted battery app.settingsgate",
+                "accessibility service a.b/a.b.Svc", "permission a.b android.permission.POST_NOTIFICATIONS",
+                "unrestricted battery c.d");
+        org.junit.Assert.assertEquals(
+                new java.util.LinkedHashSet<>(java.util.Arrays.asList("unrestricted battery app.settingsgate",
+                        "accessibility service a.b/a.b.Svc", "permission a.b android.permission.POST_NOTIFICATIONS")),
+                Gate.stillExpected(before, java.util.Arrays.asList("a.b"), "app.settingsgate"));
+    }
 }

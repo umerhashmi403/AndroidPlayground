@@ -52,14 +52,18 @@ final class Sites {
         return out;
     }
 
+    /** Parts of a link that say where it was shared from, not which page it is. */
+    private static final Set<String> TRACKING = new LinkedHashSet<>(java.util.Arrays.asList(
+            "fbclid", "gclid", "igshid", "igsh", "si", "feature", "ref_src", "pp"));
+
     /**
      * What the user typed, as Chrome's filter wants it: "https://www.Example.com/a/?x" becomes
-     * "example.com/a". A bare host blocks the site and every subdomain (m., www.). Null when it
-     * isn't a site.
+     * "example.com/a". A bare host blocks the site and every subdomain (m., www.). Capitals in the
+     * path stay (2.14.1): Chrome tells them apart there. Null when it isn't a site.
      */
     static String normalize(String raw) {
         if (raw == null) return null;
-        String s = raw.trim().toLowerCase(Locale.ROOT);
+        String s = raw.trim();
         if (s.isEmpty()) return null;
         int scheme = s.indexOf("://");
         if (scheme >= 0) s = s.substring(scheme + 3);
@@ -68,7 +72,7 @@ final class Sites {
             if (cut >= 0) s = s.substring(0, cut);
         }
         int slash = s.indexOf('/');
-        String host = slash >= 0 ? s.substring(0, slash) : s;
+        String host = (slash >= 0 ? s.substring(0, slash) : s).toLowerCase(Locale.ROOT);
         String path = slash >= 0 ? s.substring(slash) : "";
         int at = host.lastIndexOf('@');
         if (at >= 0) host = host.substring(at + 1);
@@ -81,15 +85,60 @@ final class Sites {
         return host + path;
     }
 
+    /**
+     * The same, but only for that one page when the part after "?" says which it is:
+     * "youtube.com/watch?v=AbC&t=30" stays "youtube.com/watch?v=AbC" (2.14.1). Until then the "?"
+     * part was always dropped, so a link to one video blocked every video.
+     */
+    static String normalizePage(String raw) {
+        String base = normalize(raw);
+        if (base == null || base.indexOf('/') < 0) return base;
+        String s = raw.trim();
+        int hash = s.indexOf('#');
+        if (hash >= 0) s = s.substring(0, hash);
+        int q = s.indexOf('?');
+        if (q < 0) return base;
+        boolean video = base.matches("([a-z0-9-]+\\.)*youtube\\.com/watch");
+        List<String> kept = new ArrayList<>();
+        for (String token : s.substring(q + 1).split("&")) {
+            String key = token.split("=", 2)[0].toLowerCase(Locale.ROOT);
+            if (key.isEmpty() || TRACKING.contains(key) || key.startsWith("utm_")) continue;
+            if (video && !key.equals("v")) continue;
+            kept.add(token);
+        }
+        return kept.isEmpty() ? base : base + "?" + String.join("&", kept);
+    }
+
     /** Splits typed text into sites: spaces, commas and new lines separate them. */
     static List<String> parse(String text) {
+        return parse(text, false);
+    }
+
+    /** {@code pages}: a link that names one page blocks only that page (see {@link #normalizePage}). */
+    static List<String> parse(String text, boolean pages) {
         List<String> out = new ArrayList<>();
         if (text == null) return out;
         for (String part : text.split("[\\s,]+")) {
-            String n = normalize(part);
+            String n = pages ? normalizePage(part) : normalize(part);
             if (n != null && !out.contains(n)) out.add(n);
         }
         return out;
+    }
+
+    /**
+     * What Chrome gets for these sites. Many sites treat capitals in an address as the same page
+     * and Chrome doesn't, so a path with capitals is listed in lower case as well.
+     */
+    static List<String> chromeList(List<String> sites) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String s : sites) {
+            out.add(s);
+            int slash = s.indexOf('/'), q = s.indexOf('?');
+            if (slash < 0) continue;
+            String path = q < 0 ? s : s.substring(0, q);
+            out.add(path.toLowerCase(Locale.ROOT) + (q < 0 ? "" : s.substring(q)));
+        }
+        return new ArrayList<>(out);
     }
 
     /** True when the typed text holds something that isn't a site. */
@@ -139,10 +188,16 @@ final class Sites {
         Gate.prefs(c).edit().putString(K_SITES, String.join("\n", sites)).commit();
     }
 
+    /** Unblocks everything: Chrome's list, the other browsers and the VPN (device owner being removed). */
+    static void releaseAll(Context c) {
+        save(c, new ArrayList<>());
+        apply(c);
+    }
+
     /** What Chrome's managed settings should hold for these sites. */
     static Bundle chromeRestrictions(List<String> sites) {
         Bundle b = new Bundle();
-        if (!sites.isEmpty()) b.putString(KEY_BLOCKLIST, new JSONArray(sites).toString());
+        if (!sites.isEmpty()) b.putString(KEY_BLOCKLIST, new JSONArray(chromeList(sites)).toString());
         return b;
     }
 

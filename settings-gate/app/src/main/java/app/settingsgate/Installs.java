@@ -118,6 +118,16 @@ final class Installs {
         }
     }
 
+    /** Shows every hidden app again (device owner being removed). */
+    static void releaseAll(Context c) {
+        synchronized (Gate.class) {
+            for (String p : held(c)) {
+                Gate.step("show " + p, () -> Gate.dpm(c).setApplicationHidden(Gate.admin(c), p, false));
+            }
+            Gate.putSet(c, K_HELD, new LinkedHashSet<>());
+        }
+    }
+
     /** Apps hidden because they were installed while installs were locked. */
     static Set<String> held(Context c) {
         return Gate.getSet(c, K_HELD);

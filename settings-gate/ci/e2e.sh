@@ -314,6 +314,7 @@ health() {
 finish() {
   grep -q '^stopped |' "$RES" || { say "health check"; health; }
   say "collecting logs"
+  [ -n "${STREAM:-}" ] && { pkill -P "$STREAM" 2> /dev/null; kill "$STREAM" 2> /dev/null; }
   timeout 30 adb logcat -d -v threadtime > "$OUT/logcat-full.txt" 2> /dev/null || true
   timeout 30 adb logcat -d -v brief -s SettingsGate:* > "$OUT/app-log.txt" 2> /dev/null || true
   rm -f "$DUMP" "$OUT/.policy.txt"
@@ -335,6 +336,9 @@ sh_ input keyevent KEYCODE_WAKEUP > /dev/null
 
 sh_ svc power stayon true > /dev/null
 sh_ settings put system screen_off_timeout 2147483647 > /dev/null
+# The app's log and the test apps', copied out as it's written: a restart or `logcat -c` would lose it.
+( while :; do timeout 120 adb wait-for-device; adb logcat -v threadtime -s SettingsGate:V SGTest:V AndroidRuntime:E ActivityManager:W >> "$OUT/log-stream.txt" 2> /dev/null < /dev/null; sleep 1; done ) &
+STREAM=$!
 say "install"
 if [ "$SCENARIO" = upgrade ] && [ -n "$OLD_APK" ]; then adb install -r "$OLD_APK" | tail -1; else adb install -r "$SG_APK" | tail -1; fi
 adb install -r -t "$BLOCKER_APK" | tail -1   # -t: test-only, so its admin can be removed below

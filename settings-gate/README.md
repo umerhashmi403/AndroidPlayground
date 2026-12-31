@@ -1,4 +1,4 @@
-# Settings Gate 2.14.0
+# Settings Gate 2.14.1
 
 A device-owner app for Android 10–17 (built for a Samsung Galaxy S24 FE, SM-S721U1). It replaces Family Link's
 install approvals and punishes tampering with your blocker apps:
@@ -15,7 +15,8 @@ install approvals and punishes tampering with your blocker apps:
   is unlocked. 2.9.2: when an unlock ends it re-applies the rules itself, without waiting for the
   relock alarm (Samsung can hold back a sleeping app's alarms). 2.9.3: during a Settings unlock the
   countdown notification names anything expected that's off, since relocking then starts the
-  lockdown, and *Lock now* asks first.
+  lockdown, and *Lock now* asks first. 2.14.1: it never waits for another app, so a frozen app in front no longer
+  holds it up.
 - **Restart on pinning.** If anything is pinned while Settings is locked, or something is still pinned
   when an unlock ends, the phone restarts. Pinning Settings is the usual way to beat
   accessibility-based blockers like StayFocused and AppLock. Pinning is also switched off at setup.
@@ -91,7 +92,8 @@ install approvals and punishes tampering with your blocker apps:
   closes the app and keeps it closed for so many minutes. **Anyone can start a plan. Once saved it
   can only get stricter without the password**: start sooner, last longer, allow less video, close
   for longer, cover more apps. Loosening or cancelling needs the password. Starting sooner doesn't
-  end it sooner. Notifications from a closed app still arrive.
+  end it sooner. Notifications from a closed app still arrive. 2.14.1: while the phone rings or is in
+  a call, a closed app can show its call screen; it's closed again afterwards.
 
 The password unlocks **Settings** (the tamper checks, the date and default-apps rules and the paused
 list) and **app installs and uninstalls** separately, each for 5–60 minutes. Both relock on a timer, with *Lock now*, and on every restart. Quick-panel toggles (Wi-Fi,
@@ -279,7 +281,10 @@ Common errors:
   *Capture screen*. Since 2.14 a capture includes the internal names of the items on screen.
 - **Blocked sites:** *Blocked sites (add only)* on the main screen. Type a site (`example.com`, or a
   full address: it's trimmed to the site) and tap *Block*. A site covers its subdomains (`www.`,
-  `m.`); a path (`youtube.com/shorts`) blocks just that part. Unblocking is in Admin options ›
+  `m.`); a path (`youtube.com/shorts`) blocks just that part. 2.14.1: capitals in a path count
+  (`youtube.com/@SomeName`; the lower-case spelling is blocked along with it), and for a link to one
+  page (`youtube.com/watch?v=…`) it asks whether to block *only this page* or *every page* there.
+  Paths with capitals saved before 2.14.1 lost them: add those again. Unblocking is in Admin options ›
   *Blocked sites (any change)*. A tab that already shows the site keeps it until it's reloaded.
 - **Photos and videos:** *Photos and videos (block only)* on the main screen lists your apps. Each
   has *Block photos and videos* (apps that ask for that access) and *Pause the photo picker while
@@ -489,8 +494,9 @@ password holder, or delete it** if you never plan to update.
 
 ## Removing it
 
-Admin options › **Remove device owner**. That unlocks everything, clears the rules, switches the
-watchdog off and gives up device ownership. Then uninstall Settings Gate like any other app.
+Admin options › **Remove device owner**. That unlocks everything, clears the rules, unpauses every app,
+shows hidden ones, takes the site filter's VPN away, switches the watchdog off and gives up device
+ownership. (Until 2.14.1 other browsers, hidden apps and the VPN could be left behind.) Then uninstall Settings Gate like any other app.
 
 ## Building from source
 
@@ -504,7 +510,7 @@ keyAlias=settingsgate
 keyPassword=...
 ```
 
-Package: `app.settingsgate` (v2.14.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
+Package: `app.settingsgate` (v2.14.1) · min Android 10 (API 29) · target API 35 · no third-party libraries.
 
 ## Tests
 

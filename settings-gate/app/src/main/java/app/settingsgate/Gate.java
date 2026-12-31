@@ -102,6 +102,7 @@ final class Gate {
     static final String OP_WRITE_SETTINGS = "android:write_settings";
     private static final String K_LOCKDOWN = "lockdown";            // "time" then what went missing
     private static final String K_LOCKDOWN_SUSPENDED = "lockdown_suspended";
+    private static final String K_RELEASING = "lockdown_releasing"; // a release has begun (2.14.1)
     private static final String K_RESTORE_BOOT = "restore_boot";        // no-password restore session
     static final String[] LOCKDOWN_RULES = {
             UserManager.DISALLOW_OUTGOING_CALLS, // emergency calls still work
@@ -384,8 +385,7 @@ final class Gate {
     static synchronized void setProtectedPackages(Context c, List<String> pkgs, boolean onlyMet) {
         List<String> old = protectedPackages(c);
         prefs(c).edit().putString(K_PROTECTED, String.join("\n", pkgs)).commit();
-        Set<String> exp = new LinkedHashSet<>();
-        for (String e : expected(c)) if (pkgs.contains(itemPackage(e))) exp.add(e);
+        Set<String> exp = stillExpected(expected(c), pkgs, c.getPackageName());
         Set<String> cur = onlyMet ? currentWatch(c, pkgs) : null;
         for (String p : pkgs) {
             if (old.contains(p)) continue;
@@ -400,6 +400,20 @@ final class Gate {
             }
         }
         enforce(c);
+    }
+
+    /**
+     * What stays expected when the protected apps become {@code pkgs}: theirs, and Settings Gate's
+     * own battery item. (Until 2.14.1 saving the list dropped that one, since Settings Gate is
+     * never on it, and nothing put it back.)
+     */
+    static Set<String> stillExpected(List<String> expected, List<String> pkgs, String self) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String e : expected) {
+            String p = itemPackage(e);
+            if (pkgs.contains(p) || self.equals(p)) out.add(e);
+        }
+        return out;
     }
 
     static synchronized List<String> keptAccessibility(Context c) {
@@ -760,6 +774,9 @@ final class Gate {
         boolean changed = false;
         long now = SystemClock.elapsedRealtime();
         for (ComponentName cn : wanted) {
+            // Settings Gate is reconnecting it: off for a moment on purpose. Putting it back at once
+            // (as until 2.14.1) could undo the reconnect before Android noticed the service was off.
+            if (rebindingNow(cn)) continue;
             if (!merged.contains(cn)) {
                 // If Android itself keeps removing a blocker's service (it can refuse apps from
                 // unknown sources), putting it back in a loop would keep rebinding the watchdog too.
@@ -1002,6 +1019,8 @@ final class Gate {
                 Log.w(TAG, "reconnected " + cn.flattenToShortString());
             } catch (SecurityException e) {
                 Log.e(TAG, "can't reconnect " + cn, e);
+            } finally {
+                rebinding.remove(cn.flattenToString());
             }
         }, "rebind").start();
     }
@@ -1388,7 +1407,9 @@ final class Gate {
         if (!restoreSessionActive(c) || !inLockdown(c)) return false;
         if (!lockdownStillMissing(c).isEmpty()) return false;
         Log.w(TAG, "everything restored - ending the lockdown and restarting");
-        releaseLockdown(c);
+        // Nothing is given up here: if something went off again just now, it's still expected, and
+        // the lockdown starts again.
+        releaseLockdown(c, Collections.emptyList());
         endRestoreSession(c);
         forceRestart(c);
         return true;
@@ -1419,18 +1440,30 @@ final class Gate {
     }
 
     /**
-     * Ends the lockdown. If something expected is still off (the password holder chose
-     * Release anyway), it is no longer expected, or the lockdown would start again at once.
+     * Ends the lockdown. {@code givenUp}: what the password holder was shown as still off and chose
+     * to release anyway; those are no longer expected, or the lockdown would start again at once.
+     * Nothing else is dropped, even if it happens to be off at this moment.
      */
-    static void releaseLockdown(Context c) {
+    static void releaseLockdown(Context c, Collection<String> givenUp) {
         synchronized (Gate.class) {
-            Set<String> exp = new LinkedHashSet<>(expected(c));
-            exp.removeAll(unmetExpectations(c));
-            setExpectedInternal(c, exp);
-            prefs(c).edit().remove(K_LOCKDOWN).commit();
+            if (!givenUp.isEmpty()) {
+                Set<String> exp = new LinkedHashSet<>(expected(c));
+                exp.removeAll(givenUp);
+                setExpectedInternal(c, exp);
+            }
+            // Noted until it's done: if the app dies on the way, enforce() finishes the release.
+            prefs(c).edit().remove(K_LOCKDOWN).putBoolean(K_RELEASING, true).commit();
         }
-        step("release lockdown", () -> applyLockdown(c, false));
+        step("release lockdown", () -> finishRelease(c));
         step("lockdown notice", () -> Notifier.cancelLockdown(c));
+    }
+
+    /** Lifts what a lockdown put on. Safe to repeat; does nothing during a lockdown. */
+    private static void finishRelease(Context c) {
+        if (inLockdown(c)) return;
+        if (!prefs(c).getBoolean(K_RELEASING, false) && getSet(c, K_LOCKDOWN_SUSPENDED).isEmpty()) return;
+        applyLockdown(c, false);
+        prefs(c).edit().remove(K_RELEASING).commit();
     }
 
     /** Every app with a launcher icon, minus Settings Gate, protected apps and the paused list. */
@@ -1661,6 +1694,8 @@ final class Gate {
             if (inLockdown(c)) {
                 applyLockdown(c, true);
                 endCalls(c);
+            } else {
+                finishRelease(c); // one that was cut short, or that Android didn't let through
             }
         });
         step("timers", () -> {
@@ -1684,7 +1719,11 @@ final class Gate {
     private static void migrate(Context c) {
         SharedPreferences p = prefs(c);
         int from = p.getInt(K_MIGRATED, 0);
-        if (from >= 29) return;
+        if (from >= 30) return;
+        if (from >= 29) {
+            migrate30(c);
+            return;
+        }
         if (from >= 26) {
             migrate29(c);
             return;
@@ -1708,6 +1747,22 @@ final class Gate {
     /** 2.9: nothing to change (Running is offered, unticked). */
     private static void migrate29(Context c) {
         prefs(c).edit().putInt(K_MIGRATED, 29).commit();
+        migrate30(c);
+    }
+
+    /**
+     * 2.14.1: saving the protected apps used to drop Settings Gate's own battery item. Where that
+     * happened, forget that the exemption was seen, so it's expected again (and logged) at the next
+     * look if Settings Gate is exempt.
+     */
+    private static void migrate30(Context c) {
+        String self = c.getPackageName();
+        SharedPreferences.Editor e = prefs(c).edit().putInt(K_MIGRATED, 30);
+        if (!expected(c).contains("unrestricted battery " + self)) {
+            Set<String> seen = new LinkedHashSet<>(lines(prefs(c).getString(K_BATTERY_SEEN, "")));
+            if (seen.remove(self)) e.putString(K_BATTERY_SEEN, String.join("\n", seen));
+        }
+        e.commit();
     }
 
     // ---- reset protection (enterprise factory reset protection) ------------------------------
@@ -1920,6 +1975,11 @@ final class Gate {
         step("unsuspend", () -> applySuspension(c, false));
         step("end lockdown", () -> applyLockdown(c, false));
         step("daily limits", () -> Limits.releaseAll(c));
+        // Until 2.14.1 these stayed behind, with nothing left on the phone that could undo them.
+        step("blocked sites", () -> Sites.releaseAll(c));
+        step("photos and videos", () -> Media.releaseAll(c));
+        step("hidden apps", () -> Installs.releaseAll(c));
+        step("anything still paused", () -> unpauseAll(c));
         step("end restore session", () -> dpm.setLockTaskPackages(admin, new String[0]));
         step("lockdown notice", () -> Notifier.cancelLockdown(c));
         List<String> all = new ArrayList<>();
@@ -1956,6 +2016,13 @@ final class Gate {
             });
         }
         clearDeviceOwner(dpm, c.getPackageName());
+    }
+
+    /** Unpauses every app any rule had paused: the photo and Files pickers, floating videos, all of it. */
+    private static void unpauseAll(Context c) {
+        List<String> paused = new ArrayList<>();
+        for (String p : heldByOthers(c, "")) if (isInstalled(c, p)) paused.add(p);
+        if (!paused.isEmpty()) dpm(c).setPackagesSuspended(admin(c), paused.toArray(new String[0]), false);
     }
 
     @SuppressWarnings("deprecation")

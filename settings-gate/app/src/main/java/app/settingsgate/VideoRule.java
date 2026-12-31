@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.format.DateUtils;
@@ -235,6 +236,18 @@ final class VideoRule {
     /** Read on every window event by the watchdog, so kept in memory. */
     static boolean isClosed(String pkg) {
         return closedNow.contains(pkg);
+    }
+
+    /**
+     * Closed, and to be kept off the screen now. Not while the phone is ringing or in a call (2.14.1),
+     * so an app closed for a video can still show its call screen; it's closed again afterwards.
+     */
+    static boolean keepClosed(Context c, String pkg) {
+        if (!isClosed(pkg)) return false;
+        AudioManager am = c.getSystemService(AudioManager.class);
+        int mode = am == null ? AudioManager.MODE_NORMAL : am.getMode();
+        return mode != AudioManager.MODE_RINGTONE && mode != AudioManager.MODE_IN_CALL
+                && mode != AudioManager.MODE_IN_COMMUNICATION;
     }
 
     /** {@code pkg} has played its allowed video: closed from now on, for as long as the plan says. */

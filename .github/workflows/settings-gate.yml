@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       matrix:
-        description: 'JSON list of runs, e.g. [{"api":"36","scenario":"video","rep":1}] (empty: all)'
+        description: 'JSON list of runs, e.g. [{"api":"36","scenario":"seams","rep":1,"only":"S2 S3"}] (empty: all; only is optional)'
         default: ''
       app_ref:
         description: "Test this commit's Settings Gate with this branch's tests (to see a new check fail on the old version)"
@@ -161,6 +161,8 @@ jobs:
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
           sleep 20
       - name: End-to-end attack tests
+        env:
+          ONLY: ${{ matrix.only }}
         run: bash settings-gate/ci/e2e.sh apks/settingsgate.apk apks/blocker.apk apks/sideload.apk results/api-${{ matrix.api }}-${{ matrix.scenario }}-${{ matrix.rep }} ${{ matrix.scenario }} apks/settingsgate-old.apk
       - name: Stop emulator
         if: always()
