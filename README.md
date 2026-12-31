@@ -12,7 +12,7 @@ own branch). The project branches are kept as they were; `main` now holds all of
 | [`idle-kick/`](idle-kick/) | Idle Kick | Sends you home when a locked app sits in front with no real touch for the idle limit | `idle-kick.yml` | (workflow artifacts) |
 | [`no-uninstall-launcher/`](no-uninstall-launcher/) | Locked Launcher | Minimal home screen with no way to uninstall apps from it | `locked-launcher.yml` | (workflow artifacts) |
 | [`popup-closer/`](popup-closer/) | Pop-up Closer | Closes any app opened in a pop-up or floating window by pressing its X, tested up to Android 17 | `popup-closer.yml` | (workflow artifacts) |
-| [`pavlok-guard/`](pavlok-guard/) | Pavlok Guard | Device-owner app for a spare phone: beeps a Pavlok while a place, time or check-in rule is broken, re-pairs by itself, and locks the phone to itself for a set time or behind a password | `pavlok-guard.yml` | (workflow artifacts) |
+| [`pavlok-guard/`](pavlok-guard/) | Pavlok Guard | Device-owner app for a spare phone: beeps a Pavlok while a place, time or check-in rule is broken, re-pairs by itself, blocks inessential apps and installs, and locks the phone to itself for a set time or behind a password | `pavlok-guard.yml` | (workflow artifacts) |
 
 Note: Many of the aforementioned apps may be folded into settings-gate in the future. 
 

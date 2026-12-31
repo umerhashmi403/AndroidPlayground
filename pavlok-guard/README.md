@@ -124,7 +124,7 @@ buttons that speak [BTHome](https://bthome.io), such as the
 ## Build and test
 
 ```
-./gradlew testReleaseUnitTest assembleRelease    # needs Android SDK 35
+./gradlew :app:testReleaseUnitTest :app:assembleRelease    # needs Android SDK 35
 ```
 
 `.github/workflows/pavlok-guard.yml` runs the unit tests, then `ci/e2e.sh` on Android 11 and 13 emulators.
