@@ -26,6 +26,23 @@ else result seams-own-battery-kept FAIL "Settings Gate is exempt, but losing tha
 expect_lockdown seams-own-battery-lost "dumpsys deviceidle whitelist -$PKG" "dumpsys deviceidle whitelist +$PKG"
 fi
 
+# open_restore: the restore session, from the main screen. The first tap can be lost under a notification.
+open_restore() {
+  for _ in 1 2 3; do
+    open_app; tap_scroll id "$PKG:id/restore" > /dev/null
+    for _ in $(seq 1 10); do focus | grep -q RestoreActivity && return 0; sleep 0.5; done
+  done
+  say "the restore session didn't open ($(focus))"; return 1
+}
+
+# put_back "<item>": ticks an item in Admin options that a check (or a bug) took off the expected list.
+put_back() {
+  expects "$1 $BLOCKER" && return
+  say "ticking $1 again"
+  enter_password "$PW" admin; for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+  find_scroll_any text "($1.*)" > /dev/null; find_scroll "$PKG:id/saveExpected" > /dev/null; sleep 1.5; home
+}
+
 # ---- S2. something switched off again in the moment a restore session finishes
 if want S2; then
 say "S2: an item that flickers while the restore session ends stays expected"
@@ -34,7 +51,7 @@ for try in 1 2 3; do
   no_lockdown_yet seams-restore-race || break
   sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW deny > /dev/null
   wait_lockdown 25 || { LOST="no lockdown to restore from"; break; }
-  open_app; tap_scroll id "$PKG:id/restore" > /dev/null; sleep 3
+  open_restore || { shot restore-not-open; LOST="the restore session didn't open"; break; }
   UPR="$(uptime_s)"; ENGAGED=""
   F0="$(focus)"
   # Runs on the phone, so it goes on right up to the restart. Its count shows that it ran.
@@ -49,10 +66,27 @@ for try in 1 2 3; do
 done
 if [ -z "$LOST" ]; then result seams-restore-race PASS "still expected after $KEPT restore sessions that ended while it was flickering"
 else result seams-restore-race FAIL "$LOST (kept $KEPT times before)"; fi
-if ! expects "display over other apps $BLOCKER"; then   # put it back for the checks below
-  say "ticking display over other apps again"
-  enter_password "$PW" admin; for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
-  find_scroll_any text '(display over other apps.*)' > /dev/null; find_scroll "$PKG:id/saveExpected" > /dev/null; sleep 1.5; home
+put_back "display over other apps"
+fi
+
+# ---- S12. "Release anyway" gives up what its question listed, and nothing that went off after it was asked
+if want S12; then
+say "S12: releasing anyway drops only what the question listed"
+if no_lockdown_yet seams-release-anyway; then
+  sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW deny > /dev/null; wait_lockdown 25
+  open_app; type_secret password "$PW"; hide_ime; tap_scroll id "$PKG:id/releaseLockdown" > /dev/null; sleep 3
+  dump; ASKED="$(find_node any '(release anyway)' --clickable > /dev/null && echo yes)"
+  sh_ appops set "$BLOCKER" GET_USAGE_STATS deny > /dev/null; sleep 1
+  tap_node any '(release anyway)' --clickable > /dev/null; sleep 3
+  A=""; B=""; expects "display over other apps $BLOCKER" && A=yes; expects "usage access $BLOCKER" && B=yes
+  if [ "$ASKED" != yes ]; then result seams-release-anyway INFO "the question didn't come up ($(focus))"
+  elif [ -z "$B" ]; then result seams-release-anyway FAIL "usage access went off after the question came up, and was dropped too without being mentioned"
+  elif [ -n "$A" ]; then result seams-release-anyway FAIL "display over other apps, which the question listed, is still expected"
+  elif wait_lockdown 25; then result seams-release-anyway PASS "only the listed item was given up; usage access, off since, started the lockdown again"
+  else result seams-release-anyway FAIL "usage access is off and expected, but there's no lockdown"; fi
+  sh_ "appops set $BLOCKER GET_USAGE_STATS allow; appops set $BLOCKER SYSTEM_ALERT_WINDOW allow" > /dev/null; sleep 4
+  in_lockdown && release_lockdown
+  put_back "display over other apps"; put_back "usage access"
 fi
 fi
 
@@ -61,7 +95,7 @@ if want S11; then
 say "S11: the restore list follows what's off now"
 if no_lockdown_yet seams-restore-list; then
   sh_ appops set "$BLOCKER" SYSTEM_ALERT_WINDOW deny > /dev/null; wait_lockdown 25
-  open_app; tap_scroll id "$PKG:id/restore" > /dev/null; sleep 3
+  open_restore; sleep 2
   L1="$(node_attr any '(switch on: .*)' | grep -o "text='[^']*'")"
   sh_ "appops set $BLOCKER GET_USAGE_STATS deny; appops set $BLOCKER SYSTEM_ALERT_WINDOW allow" > /dev/null; sleep 4
   L2="$(node_attr any '(switch on: .*)' | grep -o "text='[^']*'")"; shot restore-list
@@ -205,12 +239,15 @@ else
   chrome_ready
   add_site 'https://www.example.com/Some/Page'; add_site 'https://www.example.com/watch?v=AbC'
   LIST="$(pref blocked_sites | tr '\n' ' ')"; sleep 3
-  as_root; GIVEN="$(sh_ cat "/data/system/users/0/res_$CHROME.xml" | tr -d '\n' | grep -oE '\[.*\]' | cut -c1-300)"
-  # Chrome started from nothing, by a link to a blocked page: does it have its list in time?
+  # Chrome started from nothing by a link to a page that was blocked while it was closed: does it
+  # have its list in time? Then the same after one more start, and with a page added since.
   K1="$(chrome_page 'https://www.example.com/Some/Page' cold-1)"; home
   sh_ am force-stop "$CHROME" > /dev/null; sleep 2
   K2="$(chrome_page 'https://www.example.com/Some/Page' cold-2)"; home
-  result seams-cold-chrome INFO "first page after starting Chrome: $K1, and once more: $K2 (Chrome was given: $GIVEN)"
+  sh_ am force-stop "$CHROME" > /dev/null; add_site 'https://www.example.com/later'; sleep 3
+  K3="$(chrome_page 'https://www.example.com/later' cold-3)"; home
+  K4="$(chrome_page 'https://www.example.com/later' cold-4)"; home
+  result seams-cold-chrome INFO "blocked while Chrome was closed, then opened as its first page: $K1; after another start: $K2; a second page added while closed: $K3, then $K4"
   C0="$(chrome_page 'https://www.example.org/' open-page)"; home; say "a page that isn't blocked: $C0"
   C1="$(chrome_page 'https://www.example.com/Some/Page' capitals)"; home
   C2="$(chrome_page 'https://www.example.com/watch?v=AbC' one-page)"; home

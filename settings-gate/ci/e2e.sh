@@ -390,7 +390,8 @@ home; sh_ am force-stop "$SETTINGS" > /dev/null
 # Just after its first start the emulator is still busy setting itself up. 24 of the 35 suites that
 # went badly wrong up to 2.14.0 began with a failed setup step, so wait until it's calmer (two minutes
 # at most).
-for _ in $(seq 1 24); do LOAD="$(sh_ cut -d. -f1 /proc/loadavg)"; [ "${LOAD:-9}" -lt 4 ] && break; sleep 5; done
+# Repeats from 5 up go straight on, to look for trouble on a phone that's still busy.
+for _ in $(seq 1 24); do case "$OUT" in *-[5-9]) say "not waiting for the emulator to calm down"; LOAD=; break ;; esac; LOAD="$(sh_ cut -d. -f1 /proc/loadavg)"; [ "${LOAD:-9}" -lt 4 ] && break; sleep 5; done
 say "load ${LOAD:-?} before the setup"
 
 # ---- setup -----------------------------------------------------------------------------------

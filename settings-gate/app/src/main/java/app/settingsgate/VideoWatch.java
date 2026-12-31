@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 /**
  * Notices a video playing in an app that video blocking covers (2.14; the rules are in
@@ -61,6 +62,7 @@ final class VideoWatch {
     private final Handler handler;
     private final Runnable onClose;
     private final WindowOwners owners;
+    private final Supplier<List<AccessibilityWindowInfo>> onScreen;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Map<String, VideoSense> senses = new HashMap<>();
     /** By window: an app can have several up, each in its own place. */
@@ -86,10 +88,12 @@ final class VideoWatch {
         }
     };
 
-    VideoWatch(AccessibilityService service, Handler handler, WindowOwners owners, Runnable onClose) {
+    VideoWatch(AccessibilityService service, Handler handler, WindowOwners owners,
+            Supplier<List<AccessibilityWindowInfo>> onScreen, Runnable onClose) {
         this.service = service;
         this.handler = handler;
         this.owners = owners;
+        this.onScreen = onScreen;
         this.onClose = onClose;
     }
 
@@ -146,7 +150,7 @@ final class VideoWatch {
         List<Win> out = new ArrayList<>();
         try {
             List<Rect> above = new ArrayList<>();
-            for (AccessibilityWindowInfo w : service.getWindows()) { // topmost first
+            for (AccessibilityWindowInfo w : onScreen.get()) { // topmost first
                 int type = w.getType();
                 boolean app = type == AccessibilityWindowInfo.TYPE_APPLICATION;
                 if (!app && type != AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
