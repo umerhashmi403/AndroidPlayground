@@ -39,7 +39,7 @@ open_restore() {
 put_back() {
   expects "$1 $BLOCKER" && return
   say "ticking $1 again"
-  enter_password "$PW" admin; for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+  open_admin
   find_scroll_any text "($1.*)" > /dev/null; find_scroll "$PKG:id/saveExpected" > /dev/null; sleep 1.5; home
 }
 
@@ -158,7 +158,7 @@ say "S7: rotation keeps the password screens open"
 rotate() { sh_ settings put system accelerometer_rotation 0 > /dev/null; sh_ settings put system user_rotation "$1" > /dev/null; sleep 3; }
 CLOSED=""; OPENED=""
 for pair in adminLimits:LimitsActivity adminSites:SitesActivity adminMedia:MediaActivity adminVideo:VideoActivity; do
-  enter_password "$PW" admin; for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
+  open_admin
   tap_scroll id "$PKG:id/${pair%%:*}" > /dev/null; for _ in $(seq 1 10); do focus | grep -q "${pair#*:}" && break; sleep 0.5; done
   focus | grep -q "${pair#*:}" || { CLOSED="$CLOSED ${pair#*:}(never opened: $(focus))"; home; continue; }
   OPENED="$OPENED ${pair#*:}"; rotate 1; focus | grep -q "${pair#*:}" || CLOSED="$CLOSED ${pair#*:}"; rotate 0; home

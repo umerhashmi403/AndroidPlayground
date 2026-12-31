@@ -64,10 +64,17 @@ open_status() {
   for _ in $(seq 1 10); do focus | grep -q StatusActivity && { sleep 3; return 0; }; sleep 0.5; done
   return 1
 }
+# Admin options; again if a tap got lost, as happens on a phone that has just restarted.
+open_admin() {
+  for _ in 1 2 3; do
+    enter_password "$PW" admin
+    for _ in $(seq 1 12); do focus | grep -q AdminActivity && return 0; sleep 0.5; done
+    say "Admin options didn't open ($(focus)); trying again"
+  done
+  return 1
+}
 tick_running() {
-  enter_password "$PW" admin
-  for _ in $(seq 1 20); do focus | grep -q AdminActivity && break; sleep 0.5; done
-  focus | grep -q AdminActivity || return 1
+  open_admin || return 1
   find_scroll_any text '(running: accessibility service.*)' || return 1
   sleep 0.5; dump && find_node text '(running: accessibility service.*)' | grep -q "checked=True\|checked=true" || return 1
   find_scroll "$PKG:id/saveExpected" || return 1

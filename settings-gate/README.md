@@ -15,8 +15,8 @@ install approvals and punishes tampering with your blocker apps:
   is unlocked. 2.9.2: when an unlock ends it re-applies the rules itself, without waiting for the
   relock alarm (Samsung can hold back a sleeping app's alarms). 2.9.3: during a Settings unlock the
   countdown notification names anything expected that's off, since relocking then starts the
-  lockdown, and *Lock now* asks first. 2.14.1: it never waits for another app, so a frozen app in front no longer
-  holds it up.
+  lockdown, and *Lock now* asks first. 2.14.1: its main work never waits for another app or for
+  Android's list of windows, so a frozen app in front, or a phone still busy starting, can't hold it up.
 - **Restart on pinning.** If anything is pinned while Settings is locked, or something is still pinned
   when an unlock ends, the phone restarts. Pinning Settings is the usual way to beat
   accessibility-based blockers like StayFocused and AppLock. Pinning is also switched off at setup.
@@ -480,7 +480,9 @@ Not visible to Settings Gate, so not watched:
   DNS server would answer outside the filter), and an app with its own built-in DNS service could
   get past the VPN. Proxies such as Google Translate's page proxy (`translate.goog`) can show a
   blocked site from another address, so add those too if needed. A browser on the protected-apps
-  list can't be paused.
+  list can't be paused. If Chrome is closed when a page is blocked, the first page it opens next can
+  still be that one: Chrome reads its list a moment after it starts. From then on it's blocked. Whole
+  sites aren't affected, since the VPN blocks those by name.
 - **Checked by hand on one Galaxy phone only** (S24 FE, One UI 8.5). The automated tests run on
   Google's Android 15, 16 and 17 emulators.
 
@@ -496,7 +498,8 @@ password holder, or delete it** if you never plan to update.
 
 Admin options › **Remove device owner**. That unlocks everything, clears the rules, unpauses every app,
 shows hidden ones, takes the site filter's VPN away, switches the watchdog off and gives up device
-ownership. (Until 2.14.1 other browsers, hidden apps and the VPN could be left behind.) Then uninstall Settings Gate like any other app.
+ownership. (Until 2.14.1 other browsers, hidden apps and the VPN could be left behind.) Then uninstall
+Settings Gate like any other app.
 
 ## Building from source
 
