@@ -123,9 +123,10 @@ public class EnforcerService extends Service {
     private void check() {
         long now = System.currentTimeMillis(), up = SystemClock.elapsedRealtime();
         Cfg cfg = store.cfg();
+        store.tidy(now);
         long exitAt = store.num("exitAt");
         if (exitAt > 0 && now >= exitAt) {
-            release(this, "Emergency exit finished: everything is unlocked and beeping is off");
+            release(this, "Emergency exit finished: the phone is unlocked and beeping is off. App blocking stays");
         }
         checkHeat(cfg, now);
         boolean locked = store.locked(now);
@@ -183,14 +184,18 @@ public class EnforcerService extends Service {
         }
     }
 
-    /** Ends every lock, removes the password, unblocks the apps and stops the beeps. Blocksets are kept. */
+    /**
+     * Ends the phone lock, removes the Pavlok password and stops the beeps. Blocksets are kept. Deliberately leaves app
+     * blocking alone: only its own password undoes that.
+     */
     static void release(Context c, String why) {
         Store s = Store.get(c);
         Cfg cfg = s.cfg();
-        cfg.enforcing = cfg.blockApps = false;
+        s.holdApps(System.currentTimeMillis());
+        cfg.enforcing = false;
         cfg.lockStart = cfg.lockEnd = 0;
         s.save();
-        s.clearPassword();
+        s.pavlok.clear();
         s.num("exitAt", 0);
         s.log(why);
         Guard.sync(c, false);

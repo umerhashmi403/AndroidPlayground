@@ -18,7 +18,7 @@ OTHER="$("$ADB" shell pm list packages | tr -d '\r' | sed 's/^package://' | grep
 [ -n "$OTHER" ] && echo "Uninstall this first, or it will compete for the watch: $OTHER"
 
 say "Installing"
-"$ADB" install -r "$APK" || die "the install failed. If Pavlok Guard is already on the phone, open it, then
+"$ADB" install -r "$APK" || die "the install failed. If Pavlok Guard is already on the phone, open it, unlock it, then
   Block apps and installs > Allow installing for 10 minutes, and run this again."
 
 say "Making it the device owner"

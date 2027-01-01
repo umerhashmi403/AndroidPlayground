@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.UUID;
 
 /**
@@ -131,6 +132,25 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /** The same for app blocking and installs, which have their own password. */
+    private boolean editApps(Runnable r) {
+        String why = appsLockedBy();
+        if (why != null) { v.say("Locked. " + why); return false; }
+        r.run();
+        saved();
+        return true;
+    }
+
+    /** What to do or wait for before app blocking can be loosened; null if it can be now. */
+    private String appsLockedBy() {
+        Cfg g = store.cfg();
+        long n = now(), held = store.num(Store.APPS_HELD);
+        if (!store.appsLocked(n)) return null;
+        if (g.lockActive(n)) return "Nothing can be unblocked until the timed lock ends, " + clock(g.lockEnd) + ".";
+        if (held > n) return "Nothing can be unblocked until " + clock(held) + ", when the timed lock would have ended.";
+        return store.apps.isSet() ? "Unlock app blocking with its password first." : "Unlock with the Pavlok password first.";
+    }
+
     /** Runs a change that only makes things stricter; always allowed. */
     private void stricter(Runnable r) {
         r.run();
@@ -175,9 +195,11 @@ public class MainActivity extends Activity {
             if (g.enforcing) edit(() -> g.enforcing = false);
             else stricter(() -> g.enforcing = true);
         });
-        Button unlock = v.button("Unlock with password", false, () ->
-                v.password("Admin password", "Unlocks changes for 10 minutes.", this::tryPassword));
-        Button relock = v.button("Lock again now", false, () -> { store.relock(); saved(); });
+        TextView blocking = v.text(c, "", 15, R.color.dim);
+        Button unlock = v.button("Unlock with the Pavlok password", false, () ->
+                v.password("Pavlok password", "Unlocks the phone, blocksets and settings for 10 minutes. Apps stay blocked.",
+                        this::tryPassword));
+        Button relock = v.button("Lock again now", false, () -> { store.pavlok.relock(); saved(); });
         v.button("Blocksets", false, this::rules);
         v.button("Lock for a set time", false, this::lockScreen);
         v.button("Block apps and installs", false, this::apps);
@@ -219,13 +241,16 @@ public class MainActivity extends Activity {
             boolean locked = store.locked(n);
             put(lock, g.lockActive(n) ? "Locked until " + clock(g.lockEnd) + " (" + span(g.lockEnd - n) + " left)"
                     : g.lockPending(n) ? "Lock starts " + clock(g.lockStart) + " and ends " + clock(g.lockEnd)
-                    : locked ? "Locked with the admin password"
-                    : store.hasPassword() ? "Unlocked for " + span(store.num("unlockUntil") - n) : "Not locked");
+                    : locked ? "Locked with the Pavlok password"
+                    : store.pavlok.isSet() ? "Unlocked for " + span(store.pavlok.until() - n) : "Not locked");
+            put(blocking, !g.blockApps ? "Every app works" : store.appsLocked(n) ? "Inessential apps are blocked"
+                    : store.apps.isSet() ? "Inessential apps are blocked; changes unlocked for " + span(store.apps.until() - n)
+                    : "Inessential apps are blocked, without a password");
             Ui.gone(owner, Guard.owner(this));
             put(enforce, g.enforcing ? "Turn beeping off" : "Turn beeping on");
             Ui.gone(enforce, g.enforcing && locked);
-            Ui.gone(unlock, !locked || !store.hasPassword() || g.lockActive(n) && !g.passwordEndsLock);
-            Ui.gone(relock, locked || !store.hasPassword());
+            Ui.gone(unlock, !locked || !store.pavlok.isSet() || g.lockActive(n) && !g.passwordEndsLock);
+            Ui.gone(relock, locked || !store.pavlok.isSet());
         };
         live.run();
     }
@@ -243,7 +268,7 @@ public class MainActivity extends Activity {
     }
 
     private void tryPassword(String pw) {
-        String wrong = store.checkPassword(pw.toCharArray(), now());
+        String wrong = store.pavlok.check(pw.toCharArray(), now());
         if (wrong != null) { v.say(wrong); return; }
         Cfg g = store.cfg();
         if (g.lockActive(now())) {
@@ -251,7 +276,7 @@ public class MainActivity extends Activity {
             g.lockStart = g.lockEnd = 0;
             store.log("Timed lock ended with the password");
         }
-        store.unlock(now());
+        store.pavlok.unlock(now());
         saved();
     }
 
@@ -262,7 +287,7 @@ public class MainActivity extends Activity {
         long at = store.num("exitAt");
         if (at > 0) {
             LinearLayout c = v.card();
-            v.text(c, "Everything unlocks and beeping stops at " + clock(at) + ".", 16, R.color.bad);
+            v.text(c, "The phone unlocks and beeping stops at " + clock(at) + ". Blocked apps stay blocked.", 16, R.color.bad);
             v.button(c, "Cancel the emergency exit", false, () -> {
                 store.num("exitAt", 0);
                 store.log("Emergency exit cancelled");
@@ -287,7 +312,7 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        v.text("Unlocks everything, blocked apps included, " + min + " min after you hold it. No password needed.", 13, R.color.dim);
+        v.text("Unlocks the phone and stops the beeps " + min + " min after you hold it. No password needed. Blocked apps stay blocked.", 13, R.color.dim);
     }
 
     // ------------------------------------------------------------------------------------- blocksets
@@ -431,7 +456,7 @@ public class MainActivity extends Activity {
         if (g.lockActive(n)) {
             LinearLayout c = v.card();
             v.text(c, "Locked until " + clock(g.lockEnd) + ".", 18, R.color.text);
-            v.text(c, g.passwordEndsLock && store.hasPassword() ? "The admin password can end it early."
+            v.text(c, g.passwordEndsLock && store.pavlok.isSet() ? "The Pavlok password can end it early."
                     : "It can't be ended early, only by the emergency exit.", 14, R.color.dim);
             EditText more = v.field(c, "Minutes to add", "60", true);
             v.button(c, "Add time", true, () -> {
@@ -455,13 +480,13 @@ public class MainActivity extends Activity {
         v.text(c, "Nothing can be loosened until the time is up. Beeping switches on with it.", 15, R.color.dim);
         EditText in = v.field(c, "Start in … minutes", "0", true);
         EditText len = v.field(c, "Lock for … minutes", "60", true);
-        boolean[] early = {store.hasPassword()};
-        if (store.hasPassword()) v.check(c, "The admin password can end it early", true, on -> early[0] = on);
+        boolean[] early = {store.pavlok.isSet()};
+        if (store.pavlok.isSet()) v.check(c, "The Pavlok password can end it early", true, on -> early[0] = on);
         v.button("Set the lock", true, () -> {
             int wait = Ui.number(in, 0, 7 * 1440, 0), min = Ui.number(len, 1, 30 * 1440, 0);
             if (min == 0) { v.say("Enter how many minutes to lock for."); return; }
             long s = now() + wait * 60_000L, e = s + min * 60_000L;
-            v.ask("Lock from " + clock(s) + " to " + clock(e) + "?", (early[0] ? "The admin password can end it early. "
+            v.ask("Lock from " + clock(s) + " to " + clock(e) + "?", (early[0] ? "The Pavlok password can end it early. "
                     : "Nothing ends it early except the emergency exit. ") + "The exit takes " + g.exitMin + " minutes."
                     + (Guard.owner(this) ? "" : "\n\nSetup from a computer isn't done, so you can still leave the app."),
                     "Lock", () -> {
@@ -662,46 +687,104 @@ public class MainActivity extends Activity {
     private void apps() {
         go("Block apps and installs", this::home);
         Cfg g = store.cfg();
+        String why = appsLockedBy();
         LinearLayout c = v.card();
         v.text(c, g.blockApps ? "Only essential apps work" : "Every app works", 18, R.color.text);
-        v.text(c, "Browsers, video, music, photos, camera, games and app stores are blocked all the time, not only during a "
-                + "lock, and so is every app you install later. Tick an app below to allow it.", 14, R.color.dim);
+        v.text(c, "Browsers, video, music, photos, camera, games and app stores are blocked all the time, and so is every app "
+                + "installed later. The emergency exit doesn't unblock them.", 14, R.color.dim);
         if (!Guard.owner(this)) v.text(c, "Works after the setup from a computer.", 14, R.color.bad);
-        else if (g.blockApps && !store.hasPassword()) {
-            v.text(c, "There's no admin password yet, so anyone can switch this off here.", 14, R.color.bad);
+        if (why != null) v.text(c, why, 14, R.color.dim);
+        if (why != null && store.apps.isSet() && !g.lockActive(now()) && store.num(Store.APPS_HELD) <= now()) {
+            v.button(c, "Unlock app blocking", true, () ->
+                    v.password("App blocking password", "Unlocks app blocking and installs for 10 minutes.", pw -> {
+                        String wrong = store.apps.check(pw.toCharArray(), now());
+                        if (wrong != null) { v.say(wrong); return; }
+                        store.apps.unlock(now());
+                        saved();
+                        apps();
+                    }));
+        } else if (why == null && store.apps.isSet()) {
+            v.button(c, "Lock app blocking now", true, () -> {
+                stricter(() -> { store.apps.relock(); Apps.closeInstalls(store); });
+                apps();
+            });
         }
         v.button(c, g.blockApps ? "Stop blocking" : "Block all but essential apps", !g.blockApps, () -> {
             if (!g.blockApps) stricter(() -> g.blockApps = true);
-            else if (!edit(() -> g.blockApps = false)) return;
+            else if (!editApps(() -> g.blockApps = false)) return;
             store.log(g.blockApps ? "App blocking switched on" : "App blocking switched off");
             apps();
         });
         if (g.blockApps) {
+            LinearLayout l = v.card();
+            v.text(l, "Which apps", 18, R.color.text);
+            v.text(l, "Anyone can add an app to block, even while locked. Allowing one needs the password.", 14, R.color.dim);
+            v.button(l, "Add an app to block", false, this::addBlocked);
+            v.button(l, "See or allow blocked apps", false, this::blockedApps);
             boolean open = Apps.installsOpen(store, now());
             LinearLayout i = v.card();
             v.text(i, open ? "Installing is allowed until " + clock(store.num("installUntil")) : "Installing apps is blocked",
                     18, R.color.text);
-            v.text(i, "From app stores, from APK files and from a computer. While it's allowed, the Play Store and the file "
-                    + "manager work too. Updating Pavlok Guard needs this.", 14, R.color.dim);
+            v.text(i, "From app stores, APK files and a computer. While it's allowed, the app stores and the file manager work "
+                    + "too. Installing from a computer, updates of Pavlok Guard included, also needs the phone unlocked.",
+                    14, R.color.dim);
             if (open) v.button(i, "Block installing now", true, () -> { stricter(() -> Apps.closeInstalls(store)); apps(); });
             else v.button(i, "Allow installing for 10 minutes", false, () -> {
-                if (edit(() -> Apps.openInstalls(store, now()))) apps();
+                if (editApps(() -> Apps.openInstalls(store, now()))) apps();
             });
         }
-        LinearLayout l = v.card();
-        v.text(l, "Allowed apps", 18, R.color.text);
-        v.text(l, "Phone calls always work. Settings works while the phone is unlocked. Unticking is always possible; ticking "
-                + "is not while locked.", 14, R.color.dim);
-        Set<String> allowed = Apps.allowed(this);
-        for (Map.Entry<String, String> x : Apps.choices(this).entrySet()) {
-            String pkg = x.getKey(), name = x.getValue();
-            v.check(l, name, allowed.contains(pkg), on -> {
-                Runnable change = () -> Apps.allow(g, pkg, on);
-                if (!on) stricter(change);
-                else if (!edit(change)) { apps(); return; }
-                store.log(name + (on ? " allowed" : " no longer allowed"));
-                Guard.updateKiosk(this);
-            });
+        LinearLayout p = v.card();
+        v.text(p, "App blocking password", 18, R.color.text);
+        v.text(p, store.apps.isSet() ? "Set. Separate from the Pavlok password." : store.pavlok.isSet()
+                ? "Not set, so the Pavlok password covers app blocking too." : "Not set, so anyone can switch blocking off here.",
+                14, store.apps.isSet() ? R.color.dim : R.color.bad);
+        v.text(p, "There's no way around it. If it's forgotten, only wiping the phone from its recovery mode helps.", 14, R.color.dim);
+        v.button(p, store.apps.isSet() ? "Change app blocking password" : "Set app blocking password", false, () ->
+                newPassword(store.apps, store.pavlok, "If it's forgotten, the phone has to be wiped to unblock apps.",
+                        () -> editApps(() -> {}), this::apps));
+        if (store.apps.isSet()) v.button(p, "Remove app blocking password", false, () -> {
+            if (editApps(store.apps::clear)) { store.log("App blocking password removed"); apps(); }
+        });
+    }
+
+    private void addBlocked() {
+        go("Add an app to block", this::apps);
+        Cfg g = store.cfg();
+        v.text("These apps still work. Tap one to block it.", 14, R.color.dim);
+        for (Map.Entry<String, String> x : Apps.list(this, false).entrySet()) {
+            v.button(x.getValue(), false, () -> v.ask("Block " + x.getValue() + "?", "Allowing it again needs the password.",
+                    "Block", () -> {
+                        stricter(() -> Apps.allow(g, x.getKey(), false));
+                        store.log(x.getValue() + " added to the blocked apps");
+                        addBlocked();
+                    }));
+        }
+        v.text("Phone stays, for emergencies. Settings stays because it pairs the watch; it can't be opened while the phone is "
+                + "locked.", 14, R.color.dim);
+        LinearLayout c = v.card();
+        v.text(c, "An app without an icon", 18, R.color.text);
+        v.text(c, "For parts of Samsung's software that show content but aren't listed. Blocking the wrong one can break the "
+                + "phone, so this needs app blocking unlocked.", 14, R.color.dim);
+        EditText name = v.field(c, "Package name", "", false);
+        v.button(c, "Block by package name", false, () -> editApps(() -> {
+            String pkg = name.getText().toString().trim(), no = Apps.blockByPackage(this, pkg);
+            if (no != null) { v.say(no); return; }
+            store.log(pkg + " added to the blocked apps");
+            addBlocked();
+        }));
+    }
+
+    private void blockedApps() {
+        go("Blocked apps", this::apps);
+        Cfg g = store.cfg();
+        v.text("Tap one to allow it. That needs app blocking unlocked.", 14, R.color.dim);
+        for (Map.Entry<String, String> x : Apps.list(this, true).entrySet()) {
+            v.button(x.getValue(), false, () -> v.ask("Allow " + x.getValue() + "?", "It works all the time then, during a lock too.",
+                    "Allow", () -> {
+                        if (!editApps(() -> Apps.allow(g, x.getKey(), true))) return;
+                        store.log(x.getValue() + " allowed");
+                        blockedApps();
+                    }));
         }
     }
 
@@ -712,6 +795,7 @@ public class MainActivity extends Activity {
         Set<String> show = new LinkedHashSet<>();
         if (Apps.phone(this) != null) show.add(Apps.phone(this));
         show.addAll(Apps.allowed(this));
+        if (Apps.installsOpen(store, now())) show.addAll(AppRules.INSTALLERS);
         for (String p : show) {
             Intent i = getPackageManager().getLaunchIntentForPackage(p);
             if (i != null) v.button(Apps.label(getPackageManager(), p), false, () -> {
@@ -746,44 +830,54 @@ public class MainActivity extends Activity {
             })) settings();
         });
         LinearLayout p = v.card();
-        v.text(p, "Admin password", 18, R.color.text);
-        v.text(p, store.hasPassword() ? "Set. Changes need it, all the time." : "Not set. Best typed by someone else, or written down and "
+        v.text(p, "Pavlok password", 18, R.color.text);
+        v.text(p, store.pavlok.isSet() ? "Set. Changes to beeps, blocksets and the lock need it. App blocking has its own." : "Not set. Best typed by someone else, or written down and "
                 + "put out of reach: a password you know won't stop you.", 14, R.color.dim);
-        v.button(p, store.hasPassword() ? "Change the password" : "Set a password", false, () -> {
-            if (store.locked(now())) { edit(() -> {}); return; }
-            v.password("New admin password", "At least 6 characters. As soon as it's set, the phone locks to this app and the allowed ones.", a ->
-                    v.password("Again", null, b -> {
-                        if (a.length() < 6) { v.say("Use at least 6 characters."); return; }
-                        if (!a.equals(b)) { v.say("The two passwords don't match."); return; }
-                        edit(() -> {
-                            try {
-                                store.setPassword(a.toCharArray());
-                                store.relock();
-                                store.log("Admin password set");
-                            } catch (GeneralSecurityException e) {
-                                v.say("Couldn't set it: " + e.getMessage());
-                            }
-                        });
-                        home();
-                    }));
+        v.button(p, store.pavlok.isSet() ? "Change the password" : "Set a password", false, () -> {
+            newPassword(store.pavlok, store.apps, "As soon as it's set, the phone locks to this app and the allowed ones.",
+                    () -> edit(() -> {}), this::home);
         });
-        if (store.hasPassword()) v.button(p, "Remove the password", false, () -> {
-            if (edit(store::clearPassword)) settings();
+        if (store.pavlok.isSet()) v.button(p, "Remove the password", false, () -> {
+            if (edit(store.pavlok::clear)) settings();
         });
         if (Guard.owner(this)) {
             LinearLayout o = v.card();
             v.text(o, "Remove Pavlok Guard", 18, R.color.text);
             v.text(o, "Gives up control of the phone so the app can be uninstalled.", 14, R.color.dim);
             v.button(o, "Give up control", false, () -> v.ask("Give up control of the phone?",
-                    "Setting it up again needs a computer.", "Give up", () -> edit(this::giveUp)));
+                    "Setting it up again needs a computer.", "Give up", () -> { if (store.locked(now())) edit(() -> {}); else editApps(this::giveUp); }));
         }
+    }
+
+    /** Asks for a new password twice. {@code may} is asked before and after, as an unlock can run out in between. */
+    private void newPassword(PasswordLock l, PasswordLock other, String note, BooleanSupplier may, Runnable then) {
+        if (!may.getAsBoolean()) return;
+        v.password("New " + l.name + " password", "At least 6 characters. " + note, a -> v.password("Again", null, b -> {
+            if (a.length() < 6) { v.say("Use at least 6 characters."); return; }
+            if (!a.equals(b)) { v.say("The two passwords don't match."); return; }
+            if (!may.getAsBoolean()) return;
+            try {
+                if (other.matches(a.toCharArray())) {
+                    v.say("That's the " + other.name + " password. Use a different one here.");
+                    return;
+                }
+                l.set(a.toCharArray());
+            } catch (GeneralSecurityException e) {
+                v.say("Couldn't set it: " + e.getMessage());
+                return;
+            }
+            saved();
+            then.run();
+        }));
     }
 
     @SuppressWarnings("deprecation")
     private void giveUp() {
         // Unblocking every app takes a few seconds, too long for the screen to stand still.
         new Thread(() -> {
+            store.cfg().blockApps = false;
             EnforcerService.release(this, "Gave up control of the phone");
+            store.apps.clear();
             Guard.dpm(this).clearDeviceOwnerApp(getPackageName());
             ui.post(this::home);
         }).start();

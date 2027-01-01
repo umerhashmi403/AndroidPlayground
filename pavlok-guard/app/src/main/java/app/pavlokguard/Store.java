@@ -2,12 +2,10 @@ package app.pavlokguard;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Base64;
 import android.util.Log;
 
 import org.json.JSONException;
 
-import java.security.GeneralSecurityException;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.Date;
@@ -15,16 +13,17 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/** Saved settings and state, the admin password, and the log. Every write is synchronous, so a kill can't undo it. */
+/** Saved settings and state, the two passwords, and the log. Every write is synchronous, so a kill can't undo it. */
 final class Store {
     static final String TAG = "PavlokGuard";
-    static final long UNLOCK_MS = 10 * 60_000L;
-    private static final int FREE_ATTEMPTS = 5;
+    /** App blocking can't be loosened before this time, even though the timed lock it came from is over. */
+    static final String APPS_HELD = "appsHeldUntil";
     private static final int LOG_CHARS = 60_000;
 
     private static Store instance;
     private final SharedPreferences prefs;
     private Cfg cfg;
+    final PasswordLock pavlok, apps;
 
     static synchronized Store get(Context c) {
         if (instance == null) instance = new Store(c.getApplicationContext());
@@ -33,6 +32,8 @@ final class Store {
 
     private Store(Context c) {
         prefs = c.getSharedPreferences("guard", Context.MODE_PRIVATE);
+        pavlok = new PasswordLock(this, prefs, "", "Pavlok");
+        apps = new PasswordLock(this, prefs, "apps-", "App blocking");
         try {
             cfg = Cfg.fromJson(prefs.getString("cfg", "{}"));
         } catch (JSONException e) {
@@ -57,57 +58,34 @@ final class Store {
 
     // ---- who may change things ----
 
-    boolean hasPassword() { return prefs.contains("pwHash"); }
+    /** Nothing about beeping or the phone lock can be loosened while this is true. */
+    boolean locked(long now) { return cfg().lockActive(now) || pavlok.shut(now); }
 
-    /** Nothing can be loosened while this is true. */
-    boolean locked(long now) {
-        if (cfg().lockActive(now)) return true;
-        return hasPassword() && !(num("unlockFrom") <= now && now < num("unlockUntil"));
+    /**
+     * No app can be allowed and nothing installed while this is true. App blocking has its own password; until one is
+     * set, the Pavlok password covers it.
+     */
+    boolean appsLocked(long now) {
+        return cfg().lockActive(now) || now < num(APPS_HELD) || (apps.isSet() ? apps.shut(now) : pavlok.shut(now));
     }
 
-    void setPassword(char[] pw) throws GeneralSecurityException {
-        byte[] salt = PasswordHasher.newSalt();
-        int it = PasswordHasher.calibrate();
-        byte[] h = PasswordHasher.hash(pw, salt, it);
-        prefs.edit().putString("pwSalt", Base64.encodeToString(salt, Base64.NO_WRAP))
-                .putString("pwHash", Base64.encodeToString(h, Base64.NO_WRAP)).putInt("pwIter", it)
-                .putLong("fails", 0).putLong("triesFrom", 0).commit();
-    }
-
-    void clearPassword() {
-        prefs.edit().remove("pwSalt").remove("pwHash").remove("pwIter").putLong("fails", 0)
-                .putLong("triesFrom", 0).commit();
-    }
-
-    /** Null when the password is right, otherwise what to tell the user. Wrong tries get slower. */
-    synchronized String checkPassword(char[] pw, long now) {
-        long from = num("triesFrom");
-        if (now < from) return "Too many wrong tries. Try again in " + ((from - now) / 60_000 + 1) + " min.";
-        boolean ok;
-        try {
-            ok = PasswordHasher.matches(pw, Base64.decode(prefs.getString("pwSalt", ""), Base64.NO_WRAP),
-                    prefs.getInt("pwIter", PasswordHasher.MIN_ITERATIONS),
-                    Base64.decode(prefs.getString("pwHash", ""), Base64.NO_WRAP));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            return "Couldn't check the password.";
+    /**
+     * Keeps app blocking as locked as it was when the rest is released: a timed lock still counts for it until its
+     * planned end, and it takes over the Pavlok password if it had none of its own.
+     */
+    void holdApps(long now) {
+        if (cfg().lockActive(now)) num(APPS_HELD, Math.max(num(APPS_HELD), cfg().lockEnd));
+        if (!apps.isSet() && pavlok.isSet()) {
+            pavlok.copyTo(apps);
+            log("App blocking keeps the old Pavlok password");
         }
-        if (ok) {
-            prefs.edit().putLong("fails", 0).putLong("triesFrom", 0).commit();
-            return null;
-        }
-        long fails = num("fails") + 1;
-        long wait = fails < FREE_ATTEMPTS ? 0 : Math.min(60, 1L << Math.min(6, fails - FREE_ATTEMPTS)) * 60_000L;
-        prefs.edit().putLong("fails", fails).putLong("triesFrom", now + wait).commit();
-        log("Wrong password (" + fails + " in a row)");
-        return "Wrong password.";
     }
 
-    void unlock(long now) {
-        prefs.edit().putLong("unlockFrom", now).putLong("unlockUntil", now + UNLOCK_MS).commit();
-        log("Unlocked for 10 minutes");
+    void tidy(long now) {
+        pavlok.tidy(now);
+        apps.tidy(now);
+        if (num("installUntil") != 0 && (now >= num("installUntil") || now < num("installFrom"))) num("installUntil", 0);
     }
-
-    void relock() { num("unlockUntil", 0); }
 
     // ---- log ----
 

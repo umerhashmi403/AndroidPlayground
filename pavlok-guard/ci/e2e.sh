@@ -10,6 +10,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 PKG=app.pavlokguard
 PW=GuardTest2027
+APW=AppsTest2027
 WATCH=C0:DE:C0:DE:00:01
 BUTTON=C0:DE:C0:DE:00:02
 RES="$OUT/results.txt"; : > "$RES"
@@ -103,6 +104,18 @@ icons() { sh_ cmd package query-activities --brief -a android.intent.action.MAIN
 refused() { ! install "$1" && echo "$INSTALLED" | grep -qi "user.restrict"; }
 nothing_opens() { sh_ am start "$@" | grep -qiE 'unable to resolve|does not exist'; }
 
+apps_page() { open_app; tap "Block apps and installs"; }
+allow_app() { apps_page; tap "See or allow blocked apps"; tap "$1"; tap Allow; } # by name
+block_app() { apps_page; tap "Add an app to block"; tap "$1"; tap Block; }
+unlock_apps() { apps_page; tap "Unlock app blocking"; type_password "$1"; }
+hold_exit() {
+  local hit=""
+  open_app; dump
+  for _ in 1 2 3 4 5 6; do hit="$(find_node any 'Emergency exit.*')" && break; sh_ input swipe $((SW / 2)) $((SH * 3 / 4)) $((SW / 2)) $((SH / 3)) 400 > /dev/null; sleep 1; dump; done
+  set -- ${hit:-0 0}; mark
+  sh_ input swipe "$1" "$2" "$1" "$2" 6000 > /dev/null; sleep 1
+}
+
 # ---- the pretend watch ----
 CMD="$OUT/.watch-commands"; WLOG="$OUT/watch.txt"; : > "$CMD"; : > "$WLOG"
 watch() { say "watch: $1"; WMARK="$(wc -l < "$WLOG")"; echo "$1" >> "$CMD"; }
@@ -164,13 +177,13 @@ check setup-again "running the setup script again updates the app" bash -c "bash
 sh_ am broadcast -n "$PKG/.DebugReceiver" --ei keepAdb 1 > /dev/null
 check install-allowed "within the 10 minutes, also after an update" install "$TESTAPK"
 check new-app-blocked "a newly installed app is blocked by itself" wait_gone $TESTAPP 20
-open_app; tap "Block apps and installs"; tap "PG test app"
-check tick-allows "ticking it allows it" wait_have $TESTAPP 20
+allow_app "PG test app"
+check allowing-works "it can be allowed" wait_have $TESTAPP 20
 sh_ am start -n $TESTAPP/android.app.Activity > /dev/null; sleep 2
 check allowed-opens "$(front)" in_front $TESTAPP
-open_app; tap "Block apps and installs"; tap "PG test app"
-check untick-blocks "unticking blocks it" wait_gone $TESTAPP 20
-open_app; tap "Block apps and installs"; tap "Block installing now"; sleep 5
+block_app "PG test app"
+check adding-works "an app can be added to the blocked ones" wait_gone $TESTAPP 20
+apps_page; tap "Block installing now"; sleep 5
 check install-refused-again "once the time is ended" refused "$TESTAPK"
 
 # ------------------------------------------------------------------------------------------ watch
@@ -231,11 +244,14 @@ check edit-refused "changing a blockset is refused while locked" seen "Locked. U
 tap OK; tap "‹ Back"
 tap "Lock for a set time"
 check no-early-end "no way to end it is offered" bash -c "! grep -qi 'cancel this lock' '$DUMP'"
-open_app; tap "Block apps and installs"; tap "Stop blocking"
-check blocking-stays "app blocking can't be switched off while locked" seen "Locked. Unlock first.*"
-tap OK; tap "PG test app"
-check tick-refused "a blocked app can't be allowed while locked" seen "Locked. Unlock first.*"
+apps_page; tap "Stop blocking"
+check blocking-stays "app blocking can't be switched off during a timed lock" seen "Locked. Nothing can be unblocked.*"
+tap OK; allow_app "PG test app"
+check allow-refused "a blocked app can't be allowed during a timed lock" seen "Locked. Nothing can be unblocked.*"
 tap OK; check still-blocked "and stays blocked" gone $TESTAPP
+CONTACTS="$(grep -xE 'com.(google.)?android.contacts' "$OUT/apps-after.txt" | head -1)"
+block_app Contacts
+check adding-in-lock "an app can be added to the blocked ones during a lock" wait_gone "$CONTACTS" 20
 open_app; tap "Open an allowed app"; shot allowed-apps; tap Clock; sleep 2
 check allowed-in-lock "an allowed app opens during a lock: $(front)" in_front deskclock
 check still-in-lock "with the lock on" is_locked
@@ -289,15 +305,30 @@ open_app; shot released
 # -------------------------------------------------------------------------------------- password
 tap Settings; tap "Set a password"; type_password "$PW"; type_password "$PW"
 check password-locks "locked as soon as the password is set" wait_locked 20
-open_app; tap "Unlock with password"; type_password wrong999
+open_app; tap "Unlock with the Pavlok password"; type_password wrong999
 check wrong-password "refused" seen "Wrong password."
-tap OK; tap "Unlock with password"; type_password "$PW"; mark
+tap OK; tap "Unlock with the Pavlok password"; type_password "$PW"; mark
 check right-password "unlocks" wait_unlocked 20
-open_app; tap "Block apps and installs"; tap "Allow installing for 10 minutes"; sleep 5
-check install-with-password "installing works after the password" install "$TESTAPK"
+apps_page; tap "Set app blocking password"; type_password "$PW"; type_password "$PW"
+check passwords-differ "the Pavlok password is refused as the app blocking one" seen "That's the Pavlok password.*"
+tap OK; tap "Set app blocking password"; type_password "$APW"; type_password "$APW"; sleep 6
+check apps-locked-alone "app blocking is locked though the phone isn't" bash -c "adb shell dumpsys device_policy | grep -q no_factory_reset"
+check phone-still-unlocked "with the phone unlocked" bash -c "! adb shell dumpsys activity activities | grep -q mLockTaskModeState=LOCKED"
+apps_page; shot apps-locked; tap "Allow installing for 10 minutes"
+check installs-need-own-password "installing asks for the app blocking password" seen "Locked. Unlock app blocking.*"
+tap OK; allow_app "PG test app"
+check allowing-needs-own-password "so does allowing an app" seen "Locked. Unlock app blocking.*"
+tap OK; check install-still-refused "and installs are refused" refused "$TESTAPK"
+unlock_apps "$PW"
+check other-password-refused "the Pavlok password doesn't unlock app blocking" seen "Wrong password."
+tap OK
 open_app; tap "Lock again now"
 check relock "locks again" wait_locked 20
-sleep 3; check install-relocked "and blocks installing again" refused "$TESTAPK"
+unlock_apps "$APW"; tap "Allow installing for 10 minutes"; sleep 5
+check install-with-password "its own password allows installing, even with the phone locked" install "$TESTAPK"
+check lock-untouched "and leaves the phone locked" is_locked
+apps_page; tap "Lock app blocking now"; sleep 5
+check install-relocked "locking it blocks installing again" refused "$TESTAPK"
 
 # ------------------------------------------------------------------------------- check-in button
 if [ "$BT" = yes ]; then
@@ -311,16 +342,40 @@ fi
 
 # -------------------------------------------------------------------------------- emergency exit
 cfg "{\"rules\":[$ALWAYS],\"exitMin\":1}"
-open_app; dump
-for _ in 1 2 3 4 5 6; do HIT="$(find_node any 'Emergency exit.*')" && break; sh_ input swipe $((SW / 2)) $((SH * 3 / 4)) $((SW / 2)) $((SH / 3)) 400 > /dev/null; sleep 1; dump; done
-set -- ${HIT:-0 0}; mark
-sh_ input swipe "$1" "$2" "$1" "$2" 6000 > /dev/null; sleep 1; shot exit-started
+hold_exit; shot exit-started
 check exit-starts "holding it for 5 s starts the countdown" wait_log 'Emergency exit started' 5
 check exit-not-instant "still locked at first" is_locked
 check exit-releases "unlocks by itself after the wait, with no password" wait_unlocked 90
 check exit-stops-beeps "beeping is off" wait_log 'Emergency exit finished' 5
-check exit-unblocks "blocked apps are back" wait_have $TESTAPP 60
+sleep 8
+check exit-keeps-apps-blocked "blocked apps stay blocked" gone com.google.android.youtube
+check exit-keeps-installs-blocked "so do installs" refused "$TESTAPK"
+check exit-keeps-guard "and a factory reset from Settings" restricted no_factory_reset
+apps_page; tap "Stop blocking"
+check exit-keeps-password "blocking still needs its password" seen "Locked. Unlock app blocking.*"
+tap OK
+
+# The same with only a Pavlok password: app blocking has to keep it.
+unlock_apps "$APW"; tap "Remove app blocking password"
+open_app; tap Settings; tap "Set a password"; type_password "$PW"; type_password "$PW"
+wait_locked 20; hold_exit
+check exit-2 "a second emergency exit, without an app blocking password" wait_unlocked 90
+apps_page; tap "Stop blocking"
+check exit-hands-over "app blocking keeps the old Pavlok password" seen "Locked. Unlock app blocking.*"
+tap OK; unlock_apps "$PW"; tap "Remove app blocking password"
+
+# And with no password at all, during a timed lock.
+open_app; tap "Lock for a set time"; fill "Lock for … minutes" 4
+tap "Set the lock"; HELD_AT=$SECONDS; tap "LOCK|Lock"; wait_locked 15; hold_exit
+check exit-3 "an emergency exit from a timed lock" wait_unlocked 90
+apps_page; tap "Stop blocking"
+check exit-holds-apps "apps stay blocked until the lock would have ended" seen "Locked. Nothing can be unblocked until.*"
+tap OK; LEFT=$((250 - (SECONDS - HELD_AT))); [ "$LEFT" -gt 0 ] && sleep "$LEFT"
+
+# --------------------------------------------------------------------------------- stop blocking
+apps_page; tap "Stop blocking"
+check stop-unblocks "switching blocking off brings the apps back" wait_have $TESTAPP 60
 sleep 5; pkgs > "$OUT/apps-end.txt"
 result still-missing INFO "$(comm -23 "$OUT/apps-before.txt" "$OUT/apps-end.txt" | tr '\n' ' ')"
-check exit-unblocks-all "every one of them" bash -c "[ -z \"\$(comm -23 '$OUT/apps-before.txt' '$OUT/apps-end.txt')\" ]"
+check stop-unblocks-all "every one of them" bash -c "[ -z \"\$(comm -23 '$OUT/apps-before.txt' '$OUT/apps-end.txt')\" ]"
 finish

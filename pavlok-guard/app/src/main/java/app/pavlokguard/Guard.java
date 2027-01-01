@@ -25,10 +25,13 @@ final class Guard {
     static final String EMERGENCY_DIAL = "com.android.phone.EmergencyDialer.DIAL";
     private static final String SETTINGS_APP = "com.android.settings";
 
-    private static final String[] RULES = {
+    /** Without these, app blocking could be undone too, so they're also on while only that is locked. */
+    private static final String[] SHARED_RULES = {
             UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_SAFE_BOOT,
-            UserManager.DISALLOW_DEBUGGING_FEATURES, UserManager.DISALLOW_UNINSTALL_APPS,
-            UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_CONFIG_DATE_TIME,
+            UserManager.DISALLOW_DEBUGGING_FEATURES, UserManager.DISALLOW_CONFIG_DATE_TIME,
+    };
+    private static final String[] RULES = {
+            UserManager.DISALLOW_UNINSTALL_APPS, UserManager.DISALLOW_APPS_CONTROL,
             UserManager.DISALLOW_CONFIG_LOCATION, UserManager.DISALLOW_AIRPLANE_MODE,
             UserManager.DISALLOW_USB_FILE_TRANSFER, UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA,
     };
@@ -37,7 +40,8 @@ final class Guard {
     static final String KEEP_ADB = "keepAdb";
 
     private static volatile boolean pairingDialog;
-    private static volatile Boolean applied;
+    private static String applied = "";
+    private static boolean kiosk;
 
     private Guard() {}
 
@@ -53,20 +57,19 @@ final class Guard {
     /** Puts the phone's rules in line with whether the app is locked. Cheap when nothing changed. */
     static synchronized void sync(Context c, boolean locked) {
         if (!owner(c)) return;
-        if (applied != null && applied == locked) return;
+        boolean blocking = Store.get(c).cfg().blockApps && Store.get(c).appsLocked(System.currentTimeMillis());
+        boolean guarded = locked || blocking;
+        if (applied.equals(locked + "|" + guarded)) return;
         DevicePolicyManager d = dpm(c);
         ComponentName a = admin(c);
         Store store = Store.get(c);
         boolean keepAdb = store.num(KEEP_ADB) == 1;
         Bundle have = d.getUserRestrictions(a);
-        for (String r : RULES) {
-            boolean want = locked && !(keepAdb && r.equals(UserManager.DISALLOW_DEBUGGING_FEATURES));
-            step(store, r, () -> {
-                if (want && !have.getBoolean(r)) d.addUserRestriction(a, r);
-                if (!want && have.getBoolean(r)) d.clearUserRestriction(a, r);
-            });
+        for (String r : RULES) rule(store, d, a, have, r, locked);
+        for (String r : SHARED_RULES) {
+            rule(store, d, a, have, r, guarded && !(keepAdb && r.equals(UserManager.DISALLOW_DEBUGGING_FEATURES)));
         }
-        step(store, "uninstall block", () -> d.setUninstallBlocked(a, c.getPackageName(), locked));
+        step(store, "uninstall block", () -> d.setUninstallBlocked(a, c.getPackageName(), guarded));
         step(store, "lock task features", () -> d.setLockTaskFeatures(a,
                 // The way back here from an allowed app.
                 DevicePolicyManager.LOCK_TASK_FEATURE_HOME));
@@ -86,14 +89,22 @@ final class Guard {
             }
         });
         step(store, "location on", () -> d.setLocationEnabled(a, true));
-        if (locked) {
+        if (guarded) {
             step(store, "automatic time", () -> d.setAutoTimeEnabled(a, true));
         } else {
             // Leaves a way in from a computer if the app itself is what's broken.
             step(store, "adb", () -> d.setGlobalSetting(a, Settings.Global.ADB_ENABLED, "1"));
         }
-        applied = locked;
-        store.log(locked ? "Phone locked down" : "Phone released");
+        if (kiosk != locked || applied.isEmpty()) store.log(locked ? "Phone locked down" : "Phone released");
+        kiosk = locked;
+        applied = locked + "|" + guarded;
+    }
+
+    private static void rule(Store s, DevicePolicyManager d, ComponentName a, Bundle have, String r, boolean want) {
+        step(s, r, () -> {
+            if (want && !have.getBoolean(r)) d.addUserRestriction(a, r);
+            if (!want && have.getBoolean(r)) d.clearUserRestriction(a, r);
+        });
     }
 
     private static ComponentName home(Context c) { return new ComponentName(c, "app.pavlokguard.Home"); }
@@ -112,6 +123,10 @@ final class Guard {
         String phone = Apps.phone(c);
         if (phone != null) p.add(phone);
         p.addAll(Apps.allowed(c));
+        if (Apps.installsOpen(Store.get(c), System.currentTimeMillis())) {
+            p.addAll(AppRules.INSTALLERS);
+            p.addAll(AppRules.INSTALL_SCREENS);
+        }
         if (pairingDialog) p.add(SETTINGS_APP);
         return p.toArray(new String[0]);
     }
@@ -124,7 +139,7 @@ final class Guard {
 
     /** Puts a change to the allowed apps into effect during a lock. */
     static synchronized void updateKiosk(Context c) {
-        if (owner(c) && applied != null && applied) {
+        if (owner(c) && kiosk) {
             step(Store.get(c), "lock task apps", () -> dpm(c).setLockTaskPackages(admin(c), kioskPackages(c)));
         }
     }
