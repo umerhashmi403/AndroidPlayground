@@ -2,7 +2,6 @@ package app.settingsgate;
 
 import android.accessibilityservice.AccessibilityService;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.os.PowerManager;
@@ -39,7 +38,7 @@ public class GuardService extends AccessibilityService {
     private ContentObserver observer;
     private long lastKick;
     private long lastAdminCheck;
-    private final ExecutorService adminChecks = Executors.newSingleThreadExecutor();
+    private final ExecutorService adminChecks = Workers.single();
     /** Also look every few seconds: an admin can be switched off without any screen change. */
     private final Runnable adminPoll = new Runnable() {
         @Override

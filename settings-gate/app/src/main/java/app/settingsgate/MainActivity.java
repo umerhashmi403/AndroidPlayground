@@ -25,7 +25,6 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static volatile boolean foreground;
@@ -40,7 +39,7 @@ public class MainActivity extends Activity {
             + "adb shell pm grant app.settingsgate android.permission.WRITE_SECURE_SETTINGS\n"
             + "adb shell settings put system lock_to_app_enabled 0";
 
-    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private final ExecutorService bg = Workers.single();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable ticker = new Runnable() {
         @Override
@@ -69,6 +68,7 @@ public class MainActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,
                 WindowManager.LayoutParams.FLAG_SECURE);
         setContentView(R.layout.activity_main);
+        Ui.fit(this);
 
         status = findViewById(R.id.status);
         detail = findViewById(R.id.detail);
@@ -110,6 +110,8 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, VideoActivity.class)));
         findViewById(R.id.blockerStatus).setOnClickListener(v ->
                 startActivity(new Intent(this, StatusActivity.class)));
+        findViewById(R.id.settingsFile).setOnClickListener(v ->
+                startActivity(new Intent(this, SettingsFileActivity.class)));
         releaseLockdown.setOnClickListener(v -> checkPassword(Action.RELEASE));
         lockNow.setOnClickListener(v -> confirmLockNow());
         openSettings.setOnClickListener(v -> {

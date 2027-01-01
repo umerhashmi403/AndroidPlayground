@@ -164,8 +164,11 @@ enter_password() { # the button may sit below the fold (2.12 added one above Adm
 uptime_s() { sh_ cut -d. -f1 /proc/uptime; }
 REBOOTED=0; ENGAGED=""
 wait_restart() { # since-uptime -> sets REBOOTED, ENGAGED
+  # Up to a minute: Settings Gate may hold a restart back a few seconds, and on a busy emulator
+  # Android has taken 28 s to go down.
+  local until=$(( $(date +%s) + 60 ))
   REBOOTED=0
-  for _ in $(seq 1 40); do
+  while [ "$(date +%s)" -lt "$until" ]; do
     local u; u="$(timeout 5 adb shell cut -d. -f1 /proc/uptime 2> /dev/null | tr -d '\r')"
     if [ -z "$u" ] || [ "$u" -lt "$1" ] 2> /dev/null; then REBOOTED=1; return; fi
     [ -z "$ENGAGED" ] && timeout 5 adb shell dumpsys activity activities 2> /dev/null | grep -qE 'mLockTaskModeState=(PINNED|LOCKED)' && ENGAGED="pin engaged"
@@ -358,7 +361,7 @@ say "install"
 if [ "$SCENARIO" = upgrade ] && [ -n "$OLD_APK" ]; then adb install -r "$OLD_APK" | tail -1; else adb install -r "$SG_APK" | tail -1; fi
 adb install -r -t "$BLOCKER_APK" | tail -1   # -t: test-only, so its admin can be removed below
 adb push "$SIDELOAD_APK" /data/local/tmp/sideload.apk > /dev/null
-if [ "$SCENARIO" = extended ] || [ "$SCENARIO" = video ] || [ "$SCENARIO" = messages ] || [ "$SCENARIO" = seams ]; then   # plain apps for the daily-limit tests, and a stand-in browser
+if [ "$SCENARIO" = extended ] || [ "$SCENARIO" = video ] || [ "$SCENARIO" = messages ] || [ "$SCENARIO" = seams ] || [ "$SCENARIO" = files ]; then   # plain apps for the daily-limit tests, and a stand-in browser
   for f in lima limb limc browser; do adb install -r "$(dirname "$SIDELOAD_APK")/$f.apk" | tail -1; done
 fi
 sh_ chmod 644 /data/local/tmp/sideload.apk
@@ -383,7 +386,7 @@ sh_ pm grant "$BLOCKER" android.permission.POST_NOTIFICATIONS > /dev/null
 sh_ settings put system lock_to_app_enabled 0 > /dev/null
 A11Y_TRACE="after setup: $(a11y)"
 
-if [ "$SCENARIO" != "adb-lock" ]; then
+preset_adb() {
   say "pre-setting the USB-debugging rule off so adb can keep driving"
   adb root > /dev/null 2>&1; sleep 3; timeout 120 adb wait-for-device
   printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' \
@@ -393,7 +396,8 @@ if [ "$SCENARIO" != "adb-lock" ]; then
   sh_ "mkdir -p $D/shared_prefs && cp /data/local/tmp/gate.xml $D/shared_prefs/gate.xml && U=\$(stat -c %u $D) && chown -R \$U:\$U $D/shared_prefs && chmod 771 $D/shared_prefs && chmod 660 $D/shared_prefs/gate.xml && restorecon -R $D/shared_prefs" > /dev/null
   rm -f "$OUT/.gate.xml"
   for _ in $(seq 1 30); do adb unroot > /dev/null 2>&1; sleep 2; timeout 60 adb wait-for-device; [ "$(sh_ id -u)" = "2000" ] && break; done
-fi
+}
+[ "$SCENARIO" = "adb-lock" ] || preset_adb
 
 # Warm-up: first launches after boot can be slow.
 sh_ am start -W -n "$SETTINGS/.Settings" > /dev/null; sleep 3
@@ -546,6 +550,7 @@ result permitted-accessibility INFO "$(cat "$OUT/.perm")"; rm -f "$OUT/.perm"
 if [ "$SCENARIO" = extended ]; then . "$HERE/extended.sh"; finish; fi
 if [ "$SCENARIO" = upgrade ]; then . "$HERE/upgrade.sh"; finish; fi
 if [ "$SCENARIO" = seams ]; then . "$HERE/seams.sh"; finish; fi
+if [ "$SCENARIO" = files ]; then . "$HERE/files.sh"; finish; fi
 if [ "$SCENARIO" = video ] || [ "$SCENARIO" = messages ]; then . "$HERE/video.sh"; finish; fi
 
 # ---- 1. Settings stays usable while locked (2.8); tampering in it is punished ------------------

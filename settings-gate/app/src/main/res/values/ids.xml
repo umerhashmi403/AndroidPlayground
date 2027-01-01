@@ -25,4 +25,12 @@
     <item name="statusBatteryList" type="id" />
     <item name="statusDiagSave" type="id" />
     <item name="statusDiagMode" type="id" />
+    <item name="fileSave" type="id" />
+    <item name="fileOpen" type="id" />
+    <item name="fileInfo" type="id" />
+    <item name="fileKeep" type="id" />
+    <item name="fileLeaveOff" type="id" />
+    <item name="filePreview" type="id" />
+    <item name="filePassword" type="id" />
+    <item name="fileImport" type="id" />
 </resources>

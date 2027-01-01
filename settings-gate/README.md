@@ -1,4 +1,4 @@
-# Settings Gate 2.14.1
+# Settings Gate 2.15.0
 
 A device-owner app for Android 10–17 (built for a Samsung Galaxy S24 FE, SM-S721U1). It replaces Family Link's
 install approvals and punishes tampering with your blocker apps:
@@ -94,6 +94,11 @@ install approvals and punishes tampering with your blocker apps:
   for longer, cover more apps. Loosening or cancelling needs the password. Starting sooner doesn't
   end it sooner. Notifications from a closed app still arrive. 2.14.1: while the phone rings or is in
   a call, a closed app can show its call screen; it's closed again afterwards.
+- **Save and import settings (2.15).** Everything set in Settings Gate can be saved to a text file and
+  imported again, after a factory reset or on another phone. **Anyone can save, open a file and see
+  what it would change; importing needs the password.** Before that it lists every change, with the
+  ones that make something looser marked first, and says whether the file is just as this Settings
+  Gate saved it. See *Saving and importing settings* below.
 
 The password unlocks **Settings** (the tamper checks, the date and default-apps rules and the paused
 list) and **app installs and uninstalls** separately, each for 5–60 minutes. Both relock on a timer, with *Lock now*, and on every restart. Quick-panel toggles (Wi-Fi,
@@ -310,6 +315,56 @@ Common errors:
   *Daily limits (any change)* can raise or remove them too.
 - A notification counts down and has a *Lock now* button, which locks both.
 
+## Saving and importing settings
+
+*Save or import settings* on the main screen (2.15).
+
+**Saving.** *Save settings to a file* writes `Download/SettingsGate-settings-<date>.txt` and offers to
+share it. A factory reset wipes Downloads, so keep a copy off the phone. It's plain text: anyone who has
+it can read your blocked sites, limits and protected apps.
+
+| In the file | Not in the file |
+|---|---|
+| Protected apps and what each is expected to keep | The password, in any form (a hash could be guessed at on a computer) |
+| The list paused while Settings is locked | Reset protection: a wrong Google account there could lock the phone for good, so it's typed again |
+| Protections and rules, on or off | Android's own permissions: accessibility, display over other apps, battery exemptions and the rest have to be given again |
+| Daily limits | Today's used time |
+| Blocked sites | Unlocks, lockdowns and the logs |
+| Photos and videos, photo and Files picker | The apps themselves and their own settings |
+| Video blocking, with a running plan's end | Device owner and the adb commands from setup |
+
+**Importing.** *Open a settings file* shows what would change on this phone:
+
+- ⚠ lines come first: anything that gets looser, and newly protected apps (a protected app works during a
+  lockdown and can't have a daily limit). They're always all listed.
+- Whether the file was changed. Each file is sealed with a key that never leaves the phone. *Unchanged
+  since* means exactly that. On a phone that was reset the old key is gone, so it can only say the
+  file comes from elsewhere: then read the list, not only the ⚠ lines.
+- *Keep whatever is stricter on the phone now* only adds from the file. Without it the phone ends up as
+  the file says.
+- *Don't expect what's off right now*, ticked: an expected permission that's off would start the
+  lockdown once Settings is locked. Switch it on, then open the file again to have it expected.
+
+Then the password holder types the password and taps *Import these settings*. Wrong passwords count
+towards the lockout, as everywhere else. If something on the phone changed after the list was shown,
+it's shown again first. All settings are written at once, so a restart halfway leaves the old ones or
+the new ones, never a mix.
+
+Good to know:
+
+- An app that isn't installed isn't protected by an import: it would start a lockdown as soon as it was
+  installed without its permissions. Install and set up your blockers first. Limits and blocks for
+  apps that aren't there are kept and count once they are.
+- A video plan that's waiting or running can get stricter by an import, never end sooner. A plan in the
+  file that's already over only brings its settings for next time.
+- A section you delete from the file is left as it is on the phone; an empty one is emptied there.
+  Editing breaks the seal, so the import says so.
+- Nothing can be imported during a lockdown.
+- A file from a newer Settings Gate with a newer format is refused.
+
+**After a factory reset:** do steps 1–10 of the one-time setup above (accounts back in, blockers
+installed and given their permissions, password set). Then import the file instead of step 11.
+
 ## Admin options (password)
 
 - **Daily limits (any change).** The same list, where limits can also be raised or removed.
@@ -496,6 +551,7 @@ password holder, or delete it** if you never plan to update.
 
 ## Removing it
 
+Save your settings first if you might set it up again (see *Saving and importing settings*).
 Admin options › **Remove device owner**. That unlocks everything, clears the rules, unpauses every app,
 shows hidden ones, takes the site filter's VPN away, switches the watchdog off and gives up device
 ownership. (Until 2.14.1 other browsers stayed paused and the VPN stayed on.) Then uninstall
@@ -513,7 +569,7 @@ keyAlias=settingsgate
 keyPassword=...
 ```
 
-Package: `app.settingsgate` (v2.14.1) · min Android 10 (API 29) · target API 35 · no third-party libraries.
+Package: `app.settingsgate` (v2.15.0) · min Android 10 (API 29) · target API 35 · no third-party libraries.
 
 ## Tests
 
@@ -525,7 +581,7 @@ and C) to put daily limits on and a stand-in browser for the blocked-sites check
 have a video player of their own (2.14). The tests drive the screen the way a user would. A run
 started by hand can name just the suites it wants.
 
-**How the tests are run (changed in 2.14.1).** Up to 2.14.0 there were 83 runs: 740 emulator jobs, about
+**How the tests are run (changed in 2.14.1 and 2.15).** Up to 2.14.0 there were 83 runs: 740 emulator jobs, about
 270 emulator hours. Going back over them showed what they had missed and wasted:
 
 | What the history showed | What changed |
@@ -537,11 +593,13 @@ started by hand can name just the suites it wants.
 | All 16 bugs fixed in 2.14.1 sat between features: the order of setup steps, a restart in the middle of something, turning the phone, a frozen app, two windows, removal. No suite looked there. | A new suite, `ci/seams.sh`, does only that. |
 | Problems outside what a check looks at went unseen. | Every suite ends with a health check: no crash or hang of Settings Gate, no app left paused that no rule claims, and nothing dropped from the expected list. |
 | 45.8 hours went on testing code on `main` that had just been tested on the branch, and 6.9 on README changes. | A full pass leaves a mark for that exact code; a run that finds the mark skips the emulators. READMEs don't count as code. |
+| A check can pass for the wrong reason (2.15). The first fix for fields behind the keyboard did nothing, and put the first lines of every screen back behind the title bar. The new check called the field "in view", because Android lists a field that's behind the keyboard too. The full pass caught it. | The check asks Android where the keyboard is and compares. It was then seen failing on 2.14.1 and on that first fix, and passing only on the real one. |
 | Typing mistakes in scripts and run settings cost whole runs. | Scripts and settings are checked before anything is built. |
 
-Results for 2.14.1 (December 30, 2026), from the last full run on Android 15, 16 and 17: the main suite
-(twice on 17), plus the seams, video, extended, upgrade and adb cut-off suites. It was the first run
-that ended green.
+Results for 2.15.0 (December 31, 2026), from the last full run on Android 15, 16 and 17: the main suite
+(twice on 17), plus the settings-file, seams, video, extended, upgrade and adb cut-off suites.
+One check needed a second try on 17: a DNS answer too big for one packet, which is asked of the real
+internet, timed out once.
 
 **Main suite (90 checks):**
 
@@ -557,11 +615,34 @@ that ended green.
   - Both install rules switched off in Admin options allowed an APK to install with everything else locked.
   - Battery exemption removed while locked: lockdown. The blocker's own *Remove permissions if unused* switched on: no lockdown, since Android keeps it off for every app on a device-owner phone.
 
-**Upgrade from 2.5 to 2.14.1, in place on a set-up phone:** all 35 checks on 15, 16 and 17, including
+**Upgrade from 2.5 to 2.15.0, in place on a set-up phone:** all 36 checks on 15, 16 and 17, including
 the installing rule lifted for updates afterwards, with sideloading still blocked, and the
-screenshot permission video blocking needs, there right after the update.
+screenshot permission video blocking needs, there right after the update. The older version's settings
+could be saved to a file and read back in full.
 
 **adb cut-off on 17:** setting the password cut adb off.
+
+**Settings-file suite (new in 2.15, all passed on 15, 16 and 17).** Files are picked in Android's own
+file picker. What the phone ends up with is compared with the file by a script that shares no code with
+the app.
+
+| Check | Result |
+|---|---|
+| Saving, no password | The file in Downloads held every setting. The password, its hash and the seal's key weren't in it. |
+| Opened straight back | "Unchanged since", nothing to change. |
+| A site and a lower limit added, then the older file opened | Both were marked ⚠ as getting looser. Nothing changed without a password or with a wrong one (which counted as a wrong attempt); with the right one the file's settings were back. |
+| A file with something in every part, edited by hand | Everything arrived and was in force: an app paused for its limit, a rule lifted, photo access denied, the site filter on, video blocking running. An app that isn't installed and two nonsense lines were named and left out. |
+| Changed, from elsewhere, cut short | Each was called what it is. |
+| Newer format, random bytes, an empty file, another text, 3 MB | Refused with a reason; nothing changed. |
+| *Keep whatever is stricter* | 8 looser changes without it, none with it; only the new limit and site were added. |
+| Expected in the file, off on the phone | Named and left out by default, no lockdown. With the box unticked the lockdown started. |
+| During a lockdown | The import button did nothing. |
+| Phone turned sideways | The open file, the list and the ticked box were still there. |
+| Settings Gate killed right after the settings were written | All of the file's settings were there, and in force as soon as it was back. |
+| Killed just after the button was pressed | The old settings or the new ones in full, never a mix. |
+| Device owner removed and set up again from scratch | One import brought every setting back into force, with the running video plan's end as before; the blocker was guarded again. |
+| Every screen's place | Between the title bar and the bottom bar, first line below the title bar. |
+| A text field low on the screen, keyboard up | Ends above the keyboard in *Daily limits*, Admin options and the import screen. On 2.14.1 it was out of sight on Android 16 and 17. (The Android 15 emulator shows only a thin strip of keyboard, so it can't tell.) |
 
 **Seams suite (new in 2.14.1).** A review of the code had turned up 16 likely bugs. Each check below first ran
 against 2.14.0, where it failed on Android 15, 16 and 17, and then against 2.14.1, where all 38 of the
@@ -584,6 +665,9 @@ suite's checks passed on all three:
 | Settings Gate killed while releasing a lockdown | 90 s later apps still paused and calls still blocked | finished as soon as it's back |
 | A DNS answer too big for one packet, through the site filter | timed out after 10 s | 1,018 bytes came through |
 | *Remove device owner* with a site blocked and a new app hidden | other browser still paused, VPN still on | nothing left behind |
+
+2.15 added a 39th check: the watchdog closed 50 times while the notification shade opens and closes. The
+old code crashed once in 50 on Android 15 and 17; the new code never did.
 
 One bug could be shown only in part: a restore session could drop an item that went off in the instant it
 finished. The same code did it with *Release anyway* (second row), but three finishes per run with a
@@ -697,6 +781,9 @@ while the photo picker's package was paused:
 
 **Fixed along the way:**
 
+- 2.15: on Android 16 and 17 the keyboard could cover the field being typed in when it was low on the screen (*Daily limits*, for one), on every screen that scrolls. The tests had never seen it, because they scroll a field up before typing in it.
+- 2.15: the watchdog could crash when Android closed it while news of the screen was still on its way to it. Android started it again by itself. One full pass caught it once, among more than a thousand closings; a new check that opens and closes the notification shade while the watchdog is closed 50 times made the old code crash on Android 15 and 17.
+- 2.15: in the restore session, *Switch on: Accessibility service…* only opened Android's page. It now also switches the service back on itself, which it's allowed to do.
 - 2.14.1: the 16 bugs in the seams table above, and the hang found with them. After the update, a dropped battery check for Settings Gate itself comes back on its own if it's still exempt. Blocked pages with capitals have to be added again.
 - 2.14: setting the password for the first time started a lockdown at once. Settings Gate switches its own watchdog on at that moment, and took finding it off for tampering. It ended like any other lockdown, and went unnoticed because the tests start lockdowns soon afterwards anyway. A phone that's already set up isn't affected.
 - 2.14: on Android 15 and later, the first lines of *Daily limits*, *Blocked sites*, *Photos and videos*, *Blocker status* and the restore screen were hidden behind the title bar, and the keyboard covered the end of the lists. Each screen now starts below the bar; a test checks all but the restore screen.

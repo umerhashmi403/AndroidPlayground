@@ -50,7 +50,6 @@ public class RestoreActivity extends Activity {
         }
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         ScrollView scroll = new ScrollView(this);
-        Ui.fit(scroll);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
@@ -91,6 +90,7 @@ public class RestoreActivity extends Activity {
         leave.setOnClickListener(v -> leave());
         root.addView(leave);
         setContentView(scroll);
+        Ui.fit(this);
     }
 
     @Override
@@ -133,8 +133,9 @@ public class RestoreActivity extends Activity {
             b.setText("Switch on: " + Gate.itemLabel(item) + " (" + Gate.itemPackage(item) + ")");
             b.setAllCaps(false);
             b.setOnClickListener(v -> {
-                if (item.startsWith("running ")) {
-                    // Wake it: reconnect the service, then open the app itself.
+                if (item.startsWith("running ") || item.startsWith("accessibility service ")) {
+                    // Wake it, or put it back (the only item Settings Gate can switch on itself),
+                    // then open the app or Android's own page.
                     ComponentName cn = ComponentName.unflattenFromString(
                             item.substring(item.lastIndexOf(' ') + 1));
                     if (cn != null) Gate.rebindAccessibility(this, cn);
