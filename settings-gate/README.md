@@ -598,6 +598,8 @@ started by hand can name just the suites it wants.
 
 Results for 2.15.0 (December 31, 2026), from the last full run on Android 15, 16 and 17: the main suite
 (twice on 17), plus the settings-file, seams, video, extended, upgrade and adb cut-off suites.
+One check needed a second try on 17: a DNS answer too big for one packet, which is asked of the real
+internet, timed out once.
 
 **Main suite (90 checks):**
 
