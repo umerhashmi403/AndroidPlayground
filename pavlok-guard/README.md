@@ -129,7 +129,7 @@ buttons that speak [BTHome](https://bthome.io), such as the
 
 ## Limits
 
-- **An allowed app can still show things.** If you tick Messages, videos and links people send can play inside it. Wi-Fi
+- **An allowed app can still show things.** If you allow Messages, videos and links people send can play inside it. Wi-Fi
   sign-in pages also open in a small window of Android's own.
 - **Recovery mode** (power and volume keys at boot) can wipe any phone, and no app can block it. On Samsung phones with
   Android 11 and later it [needs a USB cable to a computer](https://droidwin.com/boot-recovery-mode-samsung-oneui-3-android-11/).
