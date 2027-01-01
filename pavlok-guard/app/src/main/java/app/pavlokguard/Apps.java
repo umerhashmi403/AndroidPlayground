@@ -56,7 +56,7 @@ final class Apps {
     // ---- installs ----
 
     static boolean installsOpen(Store s, long now) {
-        return !s.locked(now) && s.num("installFrom") <= now && now < s.num("installUntil");
+        return !s.appsLocked(now) && s.num("installFrom") <= now && now < s.num("installUntil");
     }
 
     static void openInstalls(Store s, long now) {
@@ -74,7 +74,7 @@ final class Apps {
         Store s = Store.get(c);
         Cfg g = s.cfg();
         String now = locked + "|" + g.blockApps + "|" + installsOpen(s, System.currentTimeMillis()) + "|" + g.appsAllowed
-                + "|" + g.appsRemoved;
+                + "|" + g.appsRemoved + "|" + g.appsBlocked;
         synchronized (worker) {
             long t = SystemClock.elapsedRealtime();
             if (now.equals(last) && t < lookAt) return;
@@ -103,12 +103,12 @@ final class Apps {
         ComponentName a = Guard.admin(c);
         Bundle have = d.getUserRestrictions(a);
         for (String r : RULES) rule(s, d, a, have, r, block || locked);
-        for (String r : INSTALL_RULES) rule(s, d, a, have, r, locked || block && !open);
+        for (String r : INSTALL_RULES) rule(s, d, a, have, r, (locked || block) && !open);
 
         Set<String> keep = keep(c), allowed = allowed(c), paused = new LinkedHashSet<>(s.set(PAUSED));
         List<String> off = new ArrayList<>(), on = new ArrayList<>(), pause = new ArrayList<>(), resume = new ArrayList<>();
         for (AppRules.Info x : installed(c)) {
-            boolean want = block && AppRules.blockNow(x, keep, allowed, open);
+            boolean want = block && AppRules.blockNow(x, keep, g.appsBlocked, allowed, open);
             try {
                 boolean hidden = d.isApplicationHidden(a, x.pkg);
                 if (want && !hidden) {
@@ -140,6 +140,7 @@ final class Apps {
         s.set(PAUSED, paused);
         if (!off.isEmpty()) s.log("Blocked " + count(off) + ": " + String.join(", ", off));
         if (!on.isEmpty()) s.log("Unblocked " + count(on) + ": " + String.join(", ", on));
+        Guard.updateKiosk(c);
     }
 
     private static String count(List<String> l) { return l.size() + (l.size() == 1 ? " app" : " apps"); }
@@ -240,15 +241,18 @@ final class Apps {
         return AppRules.allowed(standard(c), g.appsAllowed, g.appsRemoved);
     }
 
-    /** Ticks or unticks an app. Kept as differences from the standard list. */
+    /** Allows or blocks an app. Kept as differences from the standard list. */
     static void allow(Cfg g, String pkg, boolean yes) {
         g.appsAllowed.remove(pkg);
         g.appsRemoved.remove(pkg);
+        if (yes) g.appsBlocked.remove(pkg);
         (yes ? g.appsAllowed : g.appsRemoved).add(pkg);
     }
 
-    /** Apps with an icon that can be blocked, by package, sorted by name. */
-    static Map<String, String> choices(Context c) {
+    /** Names of the apps that are blocked, or of those that could be, by package and sorted by name. */
+    static Map<String, String> list(Context c, boolean blocked) {
+        List<String> extra = Store.get(c).cfg().appsBlocked;
+        Set<String> allowed = allowed(c);
         PackageManager pm = c.getPackageManager();
         Set<String> keep = keep(c);
         TreeSet<String[]> sorted = new TreeSet<>((x, y) -> {
@@ -256,11 +260,25 @@ final class Apps {
             return n != 0 ? n : x[0].compareTo(y[0]);
         });
         for (AppRules.Info i : installed(c)) {
-            if (AppRules.blockable(i, keep) && (i.icon || !i.system)) sorted.add(new String[] {i.pkg, label(pm, i.pkg)});
+            if (!AppRules.blockable(i, keep, extra) || !i.icon && i.system && !extra.contains(i.pkg)) continue;
+            if (allowed.contains(i.pkg) != blocked) sorted.add(new String[] {i.pkg, label(pm, i.pkg)});
         }
         Map<String, String> out = new LinkedHashMap<>();
         for (String[] x : sorted) out.put(x[0], x[1]);
         return out;
+    }
+
+    /** Adds an app without an icon to the blocked ones. Null when that's fine, otherwise why not. */
+    static String blockByPackage(Context c, String pkg) {
+        for (AppRules.Info i : installed(c)) {
+            if (!i.pkg.equalsIgnoreCase(pkg)) continue;
+            if (AppRules.vital(i, keep(c))) return "The phone can't do without that one.";
+            Cfg g = Store.get(c).cfg();
+            allow(g, i.pkg, false);
+            if (!g.appsBlocked.contains(i.pkg)) g.appsBlocked.add(i.pkg);
+            return null;
+        }
+        return "There's no app with that package name on the phone. New apps are blocked by themselves.";
     }
 
     static String label(PackageManager pm, String pkg) {

@@ -51,12 +51,14 @@ final class Cfg {
     /** How long the emergency exit counts down before it lets go. */
     int exitMin = 15;
     long lockStart, lockEnd;
-    /** Whether the admin password can end a timed lock early. */
+    /** Whether the Pavlok password can end a timed lock early. */
     boolean passwordEndsLock = true;
     /** Block every app but the essential ones, and all installing, at all times. */
     boolean blockApps = true;
     /** The user's changes to the standard list of essential apps. */
     final List<String> appsAllowed = new CopyOnWriteArrayList<>(), appsRemoved = new CopyOnWriteArrayList<>();
+    /** Apps without an icon that the user blocks as well. */
+    final List<String> appsBlocked = new CopyOnWriteArrayList<>();
     final List<Place> places = new ArrayList<>();
     final List<Tag> tags = new ArrayList<>();
     final List<Rule> rules = new ArrayList<>();
@@ -77,7 +79,8 @@ final class Cfg {
                     .put("missingMin", missingMin).put("exitMin", exitMin)
                     .put("lockStart", lockStart).put("lockEnd", lockEnd).put("passwordEndsLock", passwordEndsLock)
                     .put("blockApps", blockApps).put("appsAllowed", new JSONArray(appsAllowed))
-                    .put("appsRemoved", new JSONArray(appsRemoved));
+                    .put("appsRemoved", new JSONArray(appsRemoved))
+                    .put("appsBlocked", new JSONArray(appsBlocked));
             JSONArray a = new JSONArray();
             for (Place p : places) {
                 a.put(new JSONObject().put("id", p.id).put("name", p.name).put("lat", p.lat).put("lon", p.lon)
@@ -124,6 +127,7 @@ final class Cfg {
         c.blockApps = o.optBoolean("blockApps", true);
         strings(o.optJSONArray("appsAllowed"), c.appsAllowed);
         strings(o.optJSONArray("appsRemoved"), c.appsRemoved);
+        strings(o.optJSONArray("appsBlocked"), c.appsBlocked);
         JSONArray a = o.optJSONArray("places");
         for (int i = 0; a != null && i < a.length(); i++) {
             JSONObject x = a.getJSONObject(i);

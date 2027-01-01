@@ -20,8 +20,8 @@ android {
         // The Galaxy A03 runs Android 11-13. Targeting 30 keeps the older Bluetooth permission model, so
         // reconnecting never waits on a runtime prompt. The app is only ever installed with adb.
         targetSdk 30
-        versionCode 2
-        versionName '0.2.0'
+        versionCode 3
+        versionName '0.3.0'
     }
 
     signingConfigs {

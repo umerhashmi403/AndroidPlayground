@@ -50,16 +50,23 @@ final class AppRules {
     static final Set<String> INSTALLERS = new HashSet<>(Arrays.asList("com.android.vending",
             "com.sec.android.app.samsungapps", "com.sec.android.app.myfiles", "com.android.documentsui",
             "com.google.android.documentsui"));
+    /** Android's own install screens, which those stores and file managers open. */
+    static final Set<String> INSTALL_SCREENS = new HashSet<>(Arrays.asList("com.android.packageinstaller",
+            "com.google.android.packageinstaller"));
 
     private AppRules() {}
 
-    /** Whether this app can be blocked at all. {@code keep}: this app, the home screen, the keyboard, the phone app. */
-    static boolean blockable(Info a, Set<String> keep) {
-        if (a.appId < 10_000) return false;
+    /** Whether the phone could stop working without this app. {@code keep}: this app, home screen, keyboard, phone app. */
+    static boolean vital(Info a, Set<String> keep) {
+        if (a.appId < 10_000) return true;
         // Before the keep list: Google's search app also counts as a keyboard, for its voice typing.
-        if (NO_ICON.contains(a.pkg)) return true;
-        if (keep.contains(a.pkg)) return false;
-        return !a.system || !CORE.matcher(a.pkg).matches() && (a.icon || a.opensMedia);
+        if (NO_ICON.contains(a.pkg)) return false;
+        return keep.contains(a.pkg) || a.system && CORE.matcher(a.pkg).matches();
+    }
+
+    /** Whether app blocking covers this app. {@code extra}: apps without an icon that the user added. */
+    static boolean blockable(Info a, Set<String> keep, Collection<String> extra) {
+        return !vital(a, keep) && (!a.system || a.icon || a.opensMedia || NO_ICON.contains(a.pkg) || extra.contains(a.pkg));
     }
 
     /** The apps allowed out of the box, with the user's own additions and removals. */
@@ -70,7 +77,7 @@ final class AppRules {
         return s;
     }
 
-    static boolean blockNow(Info a, Set<String> keep, Set<String> allowed, boolean installsOpen) {
-        return blockable(a, keep) && !allowed.contains(a.pkg) && !(installsOpen && INSTALLERS.contains(a.pkg));
+    static boolean blockNow(Info a, Set<String> keep, Collection<String> extra, Set<String> allowed, boolean installsOpen) {
+        return blockable(a, keep, extra) && !allowed.contains(a.pkg) && !(installsOpen && INSTALLERS.contains(a.pkg));
     }
 }

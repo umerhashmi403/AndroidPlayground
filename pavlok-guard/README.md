@@ -1,8 +1,8 @@
-# Pavlok Guard 0.2.0
+# Pavlok Guard 0.3.0
 
 Turns a spare Samsung Galaxy A03 into a controller for a Pavlok 2 or 3. While a **blockset** is broken, the watch
 beeps 10 times every minute. Every app that isn't essential is blocked, and so is installing new ones. The phone can
-also be locked to this app until a set time, or behind an admin password.
+also be locked to this app until a set time, or behind a password.
 
 It talks to the watch directly over Bluetooth. Tasker, AutoInput, the Pavlok app and an internet connection
 aren't needed. It only ever sends beeps; it has no code for the Pavlok's shock.
@@ -30,8 +30,8 @@ aren't needed. It only ever sends beeps; it has no code for the Pavlok's shock.
   5 minutes counts as a broken rule.
 - **Only essential apps work (0.2.0),** all the time, not only during a lock. See *Blocked apps* below.
 - **Timed lock:** start in *x* minutes, last *y* minutes. It can be extended, never shortened.
-- **Admin password:** once set, every change needs it, and it unlocks changes for 10 minutes. You choose per timed
-  lock whether the password can end it early.
+- **Pavlok password:** once set, changes to beeps, blocksets and the lock need it. It unlocks them for 10 minutes. You
+  choose per timed lock whether it can end it early. App blocking has a separate password.
 - **While locked** you can still add blocksets, extend the lock, open the allowed apps and make an emergency call. You
   can't open anything else, Settings or the notification shade, switch the phone off from its power menu, factory reset it from Settings,
   start safe mode, use adb, force stop or uninstall the app, or change the clock.
@@ -41,17 +41,35 @@ aren't needed. It only ever sends beeps; it has no code for the Pavlok's shock.
 Based on [Settings Gate](../settings-gate/)'s app rules. Switched on from the start; *Block apps and installs* has the switch and the list.
 
 - **Always works:** phone calls, the keyboard, the home screen and this app. Settings works while the phone is unlocked.
-- **Allowed unless you untick them:** Contacts, Clock and Calculator.
+- **Allowed unless you block them:** Contacts, Clock and Calculator.
 - **Blocked:** everything else with an icon, every app you added, and anything that opens web pages, videos, music or
   pictures. That includes the browser, YouTube, Gallery, Camera, Play Store, Galaxy Store, Google search, the file manager
-  and **Messages** (it can show videos and links). Tick an app to allow it.
+  and **Messages** (it can show videos and links).
+- **Add an app to block:** tap it in the list of apps that still work. Like Settings Gate's limits, **anyone can add one,
+  even while locked; allowing one needs the password**. An app without an icon can be added by its package name. That needs
+  app blocking unlocked, because blocking the wrong one can break the phone. Parts the phone can't do without are refused.
+- **New apps** are blocked by themselves as soon as they're installed.
 - **How:** a blocked app is hidden by the device owner. It stops, leaves the home screen and can't be opened, but keeps
   its data. An app Android won't hide is paused instead. Checked every minute, on every restart and whenever an app is added.
 - **Installing** is refused from stores, APK files and a computer. *Allow installing for 10 minutes* lifts that and brings
-  back the Play Store and file manager for that time. New apps are still blocked until you tick them. **Updating Pavlok Guard
-  needs it too.**
-- **The password:** while the phone is locked, switching blocking off, ticking an app and allowing installs are all
-  refused. Without an admin password or a timed lock, anyone can do them, so set one.
+  back the app stores and file manager for that time. Installing from a computer (**updates of Pavlok Guard included**) also needs
+  the phone unlocked, and so does giving the file manager permission to install, because that's in Settings.
+
+### The app blocking password (0.3.0)
+
+Separate from the Pavlok password, and has to be a different one. It unlocks app blocking and installs for 10 minutes,
+also while the phone is locked with the Pavlok password. During a timed lock, nothing can be unblocked at all.
+
+- **No emergency way around it.** The emergency exit, the heat release and the crash release unlock the phone and stop
+  the beeps, but apps and installs stay blocked. After one of them, a timed lock still holds app blocking until its planned
+  end, and if there was only a Pavlok password, app blocking keeps it.
+- **While it's locked,** a factory reset from Settings, safe mode, USB debugging and changing the clock are blocked too, even if the
+  phone itself is unlocked.
+- **If it's forgotten,** nothing can look it up or reset it, an app update included. What's left is wiping the phone from its recovery
+  mode, which on Samsung phones with Android 11 and later
+  [needs a USB cable to a computer](https://droidwin.com/boot-recovery-mode-samsung-oneui-3-android-11/), and then setting it up again.
+  Keep a sealed copy with someone you trust.
+- **Without one,** the Pavlok password covers app blocking too. With neither, anyone can switch blocking off.
 
 ## Ways out (always there)
 
@@ -59,13 +77,15 @@ Two things strapped to a body need an exit that doesn't depend on software worki
 
 - **Physical:** whatever holds the phone and the watch on must come off with something in reach, such as kitchen
   scissors. The app can't help with this one.
-- **Emergency exit:** hold the button for 5 seconds. After 15 minutes (1-240, set while unlocked) everything unlocks,
-  blocked apps come back, beeping stops and the password is removed. No password needed. It's logged, and can be cancelled.
+- **Emergency exit:** hold the button for 5 seconds. After 15 minutes (1-240, set while unlocked) the phone
+  unlocks, beeping stops and the Pavlok password is removed. No password needed. It's logged, and can be cancelled.
 - **Emergency call** opens Android's emergency dialer at any time.
-- **Heat:** if the battery reaches 45 °C, everything is released and beeping stops. In a closed box, leave vents, and
+- **Heat:** if the battery reaches 45 °C, the phone unlocks and beeping stops. In a closed box, leave vents, and
   charge it off your body. Against skin, long contact with something at 44 °C or more can burn
   ([Wikipedia](https://en.wikipedia.org/wiki/Low-temperature_burn)).
 - **Crashes:** five within 10 minutes release the phone.
+
+None of these unblock apps or installs. Phone calls always work.
 
 ## Setup (once, needs a computer)
 
@@ -84,7 +104,7 @@ Android only lets an app lock a phone like this when it's the *device owner*, an
 
 ## First test on the real thing
 
-Do these before relying on it, with no password and no lock set. Each takes a minute or two.
+Do these before relying on it, with no passwords and no lock set. Each takes a minute or two.
 
 1. *Test beep* gives 10 beeps on the watch, not the phone.
 2. Hold the watch's middle button until it disconnects. It should be connected again, and beep, within about two
@@ -109,7 +129,7 @@ buttons that speak [BTHome](https://bthome.io), such as the
 
 ## Limits
 
-- **An allowed app can still show things.** If you tick Messages, videos and links people send can play inside it. Wi-Fi
+- **An allowed app can still show things.** If you allow Messages, videos and links people send can play inside it. Wi-Fi
   sign-in pages also open in a small window of Android's own.
 - **Recovery mode** (power and volume keys at boot) can wipe any phone, and no app can block it. On Samsung phones with
   Android 11 and later it [needs a USB cable to a computer](https://droidwin.com/boot-recovery-mode-samsung-oneui-3-android-11/).

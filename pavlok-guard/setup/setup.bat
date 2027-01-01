@@ -19,7 +19,7 @@ echo == Installing
 adb install -r "%APK%"
 if errorlevel 1 (
   echo STOPPED: the install failed.
-  echo If Pavlok Guard is already on the phone, open it, then Block apps and installs ^> Allow installing for 10 minutes, and run this again.
+  echo If Pavlok Guard is already on the phone, open it, unlock it, then Block apps and installs ^> Allow installing for 10 minutes, and run this again.
   goto end
 )
 
